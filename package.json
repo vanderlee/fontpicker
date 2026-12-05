@@ -7,22 +7,52 @@
     "type": "git",
     "url": "https://github.com/vanderlee/fontpicker"
   },
-  "description": "JQuery fontpicker: themeroller styling, CSS style features. Standard look & feel, configurable. Works as a popup or inline.",
-  "main": "jquery.fontpicker.js",
+  "description": "Standalone font picker with an optional jQuery UI widget.",
+  "main": "fontpicker.js",
   "keywords": [
     "jquery",
     "fontpicker"
   ],
   "license": "MIT",
-  "ignore": [
-    "**/.*",
-    "node_modules",
-    "bower_components",
-    "test",
-    "tests"
+  "module": "fontpicker.mjs",
+  "style": "jquery.fontpicker.css",
+  "files": [
+    "fontpicker.js",
+    "fontpicker.mjs",
+    "jquery.fontpicker.js",
+    "jquery.fontpicker.mjs",
+    "jquery.fontpicker.css",
+    "i18n/",
+    "images/",
+    "index.html",
+    "standalone.html",
+    "CHANGELOG.md"
   ],
-  "dependencies": {
-	"jquery": ">=1.7.1",
-    "jquery-ui": ">=1.8.16"
+  "exports": {
+    ".": {
+      "import": "./fontpicker.mjs",
+      "require": "./fontpicker.js"
+    },
+    "./jquery-ui": {
+      "import": "./jquery.fontpicker.mjs",
+      "require": "./jquery.fontpicker.js"
+    },
+    "./style.css": "./jquery.fontpicker.css",
+    "./jquery.fontpicker.css": "./jquery.fontpicker.css",
+    "./jquery.fontpicker.js": "./jquery.fontpicker.js",
+    "./i18n/*": "./i18n/*",
+    "./images/*": "./images/*"
+  },
+  "peerDependencies": {
+    "jquery": "^3.7.1",
+    "jquery-ui": "^1.13.3 || ^1.14.1"
+  },
+  "peerDependenciesMeta": {
+    "jquery": {
+      "optional": true
+    },
+    "jquery-ui": {
+      "optional": true
+    }
   }
 }
