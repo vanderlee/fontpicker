@@ -112,3 +112,114 @@ QUnit.test('Escape reverts a popup edit and restores focus', assert => {
     assert.notOk(picker.dialog);
     picker.destroy();
 });
+
+QUnit.test('font CSS editor preserves explicit resets and unitless line height on reopen', assert => {
+    const fixture = document.querySelector('#qunit-fixture');
+    fixture.innerHTML = '<input>';
+    const host = fixture.querySelector('input');
+    const picker = new FontPicker(host);
+    picker.open();
+    const css = 'color:inherit;font-style:normal;font-weight:normal;line-height:1.4;text-decoration:none';
+    const editor = picker.dialog.querySelector('.ui-fontpicker-css-input');
+    editor.value = css;
+    picker.dialog.querySelector('.ui-fontpicker-css-apply').click();
+    assert.equal(picker.getFont(), css);
+    picker.close();
+    picker.open();
+    assert.equal(picker.dialog.querySelector('.ui-fontpicker-css-input').value, css);
+    const details = picker.dialog.querySelector('.ui-fontpicker-css');
+    const field = details.querySelector('textarea');
+    field.value = 'background: red';
+    details.querySelector('.ui-fontpicker-css-apply').click();
+    assert.equal(picker.getFont(), css, 'unsupported declarations do not clear existing CSS');
+    assert.ok(details.querySelector('[role="status"]').textContent);
+    details.querySelector('.ui-fontpicker-css-reset').click();
+    assert.equal(picker.getFont(), '');
+    assert.equal(field.value, '');
+    picker.destroy();
+});
+
+QUnit.test('font search and recent families respect popup commit and cancel', assert => {
+    const fixture = document.querySelector('#qunit-fixture');
+    fixture.innerHTML = '<input>';
+    const picker = new FontPicker(fixture.querySelector('input'), {recentLimit: 1});
+    picker.open();
+    const search = picker.dialog.querySelector('.ui-fontpicker-family-search');
+    const families = picker.dialog.querySelector('.ui-fontpicker-family-select');
+    search.value = 'times';
+    fire(search, 'input');
+    assert.deepEqual([...families.options].filter(option => !option.hidden).map(option => option.value),
+        ['Times New Roman']);
+    assert.equal(picker.getFont(), '', 'filtering leaves the font unchanged');
+    families.value = 'Times New Roman';
+    fire(families, 'change');
+    assert.ok(picker.getFont().includes('Times New Roman'));
+    picker.close();
+    picker.open();
+    assert.equal(picker.dialog.querySelector('.ui-fontpicker-recent option:last-child').textContent, 'Times New Roman');
+    const family = picker.dialog.querySelector('.ui-fontpicker-family-select');
+    family.value = 'Verdana';
+    fire(family, 'change');
+    picker.close(true);
+    picker.open();
+    assert.equal(picker.dialog.querySelector('.ui-fontpicker-recent option:last-child').textContent, 'Times New Roman');
+    picker.destroy();
+});
+
+QUnit.test('presets, family styles, axes and preview share the widget state', assert => {
+    const host = $('<div>').appendTo('#qunit-fixture');
+    host.fontpicker({
+        families: [{
+            name: 'Variable',
+            faces: ['Variable Sample', 'serif'],
+            styles: [{name: 'Medium', weight: '500'}],
+            axes: {wght: {min: 100, max: 900, default: 400}, opsz: {min: 8, max: 72, default: 16}}
+        }, {name: 'Georgia'}],
+        presets: [{name: 'Headline', css: 'font-family:"Variable Sample";font-size:30px;font-weight:500'}]
+    });
+    const picker = host.fontpicker('instance').picker;
+    const preset = picker.dialog.querySelector('.ui-fontpicker-presets');
+    preset.value = '0';
+    fire(preset, 'change');
+    assert.equal(picker.dialog.querySelector('.ui-fontpicker-style-select').value, 'Medium');
+    const [weight, opticalSize] = picker.dialog.querySelectorAll('.ui-fontpicker-axis');
+    assert.equal(weight.placeholder, '400');
+    weight.value = '550';
+    fire(weight, 'change');
+    opticalSize.value = '30';
+    fire(opticalSize, 'change');
+    assert.ok(host.fontpicker('getFont').includes('font-variation-settings:"wght" 550, "opsz" 30'));
+    weight.value = '950';
+    fire(weight, 'change');
+    assert.equal(weight.value, '550', 'out-of-range input restores the applied value');
+    const editor = picker.dialog.querySelector('.ui-fontpicker-preview-input');
+    const sample = picker.dialog.querySelector('.ui-fontpicker-preview-text');
+    editor.value = 'Été — مرحبًا';
+    fire(editor, 'input');
+    assert.equal(sample.textContent, editor.value);
+    assert.ok(!host.fontpicker('getFont').includes(editor.value), 'preview text never enters the CSS output');
+    const family = picker.dialog.querySelector('.ui-fontpicker-family-select');
+    family.value = 'Georgia';
+    fire(family, 'change');
+    assert.ok(!host.fontpicker('getFont').includes('font-variation-settings'));
+    assert.ok(picker.dialog.querySelector('.ui-fontpicker-axes-container').hidden);
+    host.fontpicker('destroy');
+});
+
+QUnit.test('a web font load failure leaves the selected CSS and fallback usable', async assert => {
+    const host = document.createElement('div');
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {
+        families: [{
+            name: 'Missing Font',
+            faces: ['Missing Font', 'serif'],
+            webFonts: [{source: 'invalid'}]
+        }],
+        font: 'font-family:"Missing Font", serif'
+    });
+    await picker.fontLoad;
+    assert.equal(picker.fontLoadState, 'font-load-error');
+    assert.ok(picker.getFont().endsWith('serif'));
+    assert.ok(picker.dialog.querySelector('.ui-fontpicker-font-status').textContent);
+    picker.destroy();
+});

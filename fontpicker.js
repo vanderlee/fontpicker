@@ -22,6 +22,18 @@
             'button': 'Font',
             'title': 'Pick a font',
             'family': 'Family:',
+            'search-families': 'Search font families',
+            'no-families': 'No matching fonts',
+            'recent-families': 'Recent fonts',
+            'font-loading': 'Loading font…',
+            'font-load-error': 'Some font faces could not be loaded.',
+            'font-axes': 'Variable font axes',
+            'preview-text': 'Preview text',
+            'font-css': 'Font CSS',
+            'apply-css': 'Apply CSS',
+            'reset-font': 'Clear font styles',
+            'invalid-css': 'Enter supported font CSS or clear the styles.',
+            'presets': 'Typography presets',
             'style': 'Style:',
             'size': 'Size:',
             'unit-pixel': 'px',
@@ -84,9 +96,9 @@
     };
 
     FontPicker.partslists = {
-        'full': ['header', 'family', 'style', 'size', 'settings', 'preview', 'footer'],
-        'popup': ['family', 'style', 'size', 'settings', 'preview', 'footer'],
-        'inline': ['family', 'style', 'size', 'settings', 'preview']
+        'full': ['header', 'family', 'style', 'size', 'axes', 'settings', 'preview', 'css', 'footer'],
+        'popup': ['family', 'style', 'size', 'axes', 'settings', 'preview', 'css', 'footer'],
+        'inline': ['family', 'style', 'size', 'axes', 'settings', 'preview', 'css']
     };
 
     FontPicker.prototype.options = {
@@ -106,13 +118,18 @@
             family: [0, 0, 1, 1], // Left, Top, Width, Height (in table cells).
             style: [1, 0, 1, 1],
             size: [2, 0, 1, 1],
-            settings: [0, 1, 3, 1],
-            preview: [0, 2, 3, 1]
+            axes: [0, 1, 3, 1],
+            settings: [0, 2, 3, 1],
+            preview: [0, 3, 3, 1],
+            css: [0, 4, 3, 1]
         },
         modal: false, // Modal dialog?
         nullable: true,
         parts: '', // leave empty for automatic selection
         preview: null,
+        editablePreview: true,
+        presets: [],
+        recentLimit: 5,
         regional: '',
         settings: {
             'character': [
@@ -166,14 +183,17 @@
         'color': '',
         'font-family': '',
         'font-size': '',
+        'font-stretch': 'normal',
         'font-style': 'normal',
         'font-variant': 'normal',
+        'font-variation-settings': 'normal',
         'font-weight': 'normal',
         'letter-spacing': 'normal',
         'line-height': 'normal',
         'text-decoration': 'none'
     };
     const properties = Object.keys(defaults);
+    const cssWideKeywords = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer']);
 
     function cssValue(value) {
         return Array.isArray(value) ? value.map(face =>
@@ -199,8 +219,12 @@
                 const computed = node.ownerDocument.defaultView.getComputedStyle(node);
                 for (const name of properties) {
                     const computedName = name === 'text-decoration' ? 'text-decoration-line' : name;
-                    const value = node.style.getPropertyValue(name) || computed.getPropertyValue(computedName);
-                    element.style.setProperty(name, value);
+                    const explicit = node.style.getPropertyValue(name);
+                    const value = computed.getPropertyValue(computedName);
+                    const initial = name === 'font-stretch' && value === '100%';
+                    if (explicit || (!initial && value !== defaults[name])) {
+                        element.style.setProperty(name, explicit || value);
+                    }
                 }
             } else if (typeof source === 'string') {
                 element.style.cssText = source;
@@ -213,12 +237,9 @@
             this.css = {};
             for (const name of properties) {
                 let value = element.style.getPropertyValue(name);
-                if (name === 'text-decoration' && !element.style.getPropertyValue('text-decoration-line')) continue;
-                if (!value || value === defaults[name]) continue;
-                if (name === 'line-height' && /^\d*\.?\d+$/.test(value)) {
-                    value = Number((Number(value) * 100).toFixed(8)) + '%';
-                }
-                if (name === 'color') {
+                if (!value) continue;
+                if (name === 'color' && /^[a-z]+$/i.test(value) &&
+                    value.toLowerCase() !== 'currentcolor' && !cssWideKeywords.has(value)) {
                     // Resolve named colors using an isolated style context.
                     const container = this.document.createElement('div');
                     container.hidden = true;
@@ -272,6 +293,43 @@
         }
     }
 
+    function firstFace(value = '') {
+        if (Array.isArray(value)) return value[0] || '';
+        const match = /^\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^,]+))/.exec(value);
+        return (match?.[1] ?? match?.[2] ?? match?.[3]?.trim() ?? '').replace(/\\(["'\\])/g, '$1');
+    }
+
+    function familyFaces(family) {
+        return family.faces?.length ? family.faces : [family.name];
+    }
+
+    const fontLoads = new WeakMap();
+
+    function loadFamily(document, family) {
+        if (!family?.webFonts?.length) return null;
+        const {FontFace} = document.defaultView;
+        if (!FontFace || !document.fonts) return Promise.resolve(false);
+        const cache = fontLoads.get(document) || new Map();
+        fontLoads.set(document, cache);
+        const name = familyFaces(family)[0];
+        const loads = family.webFonts.map(({source, descriptors}) => {
+            const key = JSON.stringify([name, source, descriptors]);
+            if (!cache.has(key)) {
+                const load = Promise.resolve().then(() => new FontFace(JSON.stringify(name), source, descriptors).load())
+                    .then(face => {
+                        document.fonts.add(face);
+                        return true;
+                    }).catch(() => {
+                        cache.delete(key);
+                        return false;
+                    });
+                cache.set(key, load);
+            }
+            return cache.get(key);
+        });
+        return Promise.all(loads).then(results => results.every(Boolean));
+    }
+
     function popupPosition(picker) {
         const anchor = (picker.trigger || picker.element).getBoundingClientRect();
         const {dialog} = picker;
@@ -297,6 +355,8 @@
             (this.input ? element.value : this.inline ? '' : element));
         this.inputValue = this.input ? element.value : null;
         this.opened = false;
+        this.recentFamilies = [];
+        this.updateWebFont();
         adapter.attach?.(this);
         if (this.inline) {
             this.opened = true;
@@ -334,6 +394,35 @@
             return this.font.set ? this.font.getCss() : '';
         },
 
+        selectedFamily() {
+            const first = firstFace(this.font.css['font-family']).toLowerCase();
+            return this.options.families.find(family =>
+                first === family.name.toLowerCase() || first === familyFaces(family)[0].toLowerCase());
+        },
+
+        rememberFamily() {
+            const value = this.font.css['font-family'];
+            const first = firstFace(value);
+            if (!first || cssWideKeywords.has(first.toLowerCase())) return;
+            const css = cssValue(value);
+            this.recentFamilies = [css, ...this.recentFamilies.filter(entry => entry !== css)]
+                .slice(0, Math.max(0, this.options.recentLimit));
+        },
+
+        updateWebFont() {
+            const family = this.selectedFamily();
+            if (family === this.loadingFamily && this.fontLoadState !== 'font-load-error') return;
+            this.loadingFamily = family;
+            const load = loadFamily(this.document, family);
+            this.fontLoadState = load ? 'font-loading' : null;
+            this.fontLoad = load;
+            load?.then(ok => {
+                if (this.destroyed || this.fontLoad !== load) return;
+                this.fontLoadState = ok ? null : 'font-load-error';
+                this.repaint();
+            });
+        },
+
         setFont(css) {
             this.change(this.parseFont(css));
         },
@@ -352,6 +441,11 @@
                 return this;
             }
             this.options[name] = value;
+            if (name === 'preview') this.previewText = undefined;
+            if (name === 'recentLimit') {
+                this.recentFamilies = this.recentFamilies.slice(0, Math.max(0, value));
+            }
+            if (name === 'families') this.updateWebFont();
             if (!this.inline && ['showOn', 'buttonText', 'buttonImage', 'buttonImageOnly', 'buttonClass', 'regional'].includes(name)) {
                 this.bindTriggers();
             }
@@ -378,7 +472,7 @@
             if (this.trigger) this.trigger.disabled = disabled;
             if (this.dialog) {
                 this.dialog.classList.toggle('ui-fontpicker-disabled', disabled);
-                for (const control of this.dialog.querySelectorAll('input, select, button')) {
+                for (const control of this.dialog.querySelectorAll('input, select, button, textarea')) {
                     control.disabled = disabled;
                 }
             }
@@ -408,7 +502,12 @@
                 if (write) this.writeHost(false);
                 return;
             }
+            const changedFamily = cssValue(this.font.css['font-family']) !== cssValue(font.css['font-family']);
             this.font = font;
+            if (changedFamily) {
+                this.updateWebFont();
+                if (this.inline || !this.opened) this.rememberFamily();
+            }
             this.options.font = this.getFont();
             if (write) this.writeHost(true);
             this.updateAlt(this.inline || !this.opened);
@@ -503,6 +602,7 @@
                 this.inputValue = this.element.value;
                 this.font = this.parseFont(this.inputValue);
             }
+            this.updateWebFont();
             this.previousFocus = this.document.activeElement;
             this.committed = this.font.copy();
             this.hostValue = this.input ? this.element.value : this.element.getAttribute('style');
@@ -527,6 +627,7 @@
             this.trigger?.setAttribute('aria-expanded', 'false');
             if (cancel) {
                 this.font = this.committed.copy();
+                this.updateWebFont();
                 this.options.font = this.getFont();
                 if (this.input) {
                     const changed = this.element.value !== this.hostValue;
@@ -537,6 +638,7 @@
                 else this.element.setAttribute('style', this.hostValue);
             } else {
                 this.writeHost(true);
+                this.rememberFamily();
             }
             this.updateAlt(true);
             this.emit(cancel ? 'cancel' : 'ok', event);
@@ -661,6 +763,11 @@
                 }
             };
             position();
+            if (window.ResizeObserver) {
+                const observer = new window.ResizeObserver(position);
+                observer.observe(dialog);
+                signal.addEventListener('abort', () => observer.disconnect(), {once: true});
+            }
             window.addEventListener('resize', position, {signal});
             window.addEventListener('scroll', position, {signal, capture: true});
             document.addEventListener('pointerdown', event => {
@@ -674,13 +781,14 @@
                     this.close(this.options.revert ?? true, event);
                     event.preventDefault();
                 } else if (event.key === 'Enter' && this.options.okOnEnter &&
-                    (dialog.contains(event.target) || event.target === this.element) && !event.target.matches('button')) {
+                    (dialog.contains(event.target) || event.target === this.element) && !event.target.matches('button, textarea, summary, select')) {
                     this.close(false, event);
                     event.preventDefault();
                 } else if (event.key === 'Tab' && event.target === this.element && !this.options.modal) {
                     this.close(false, event);
                 } else if (event.key === 'Tab' && this.options.modal) {
-                    const controls = [...dialog.querySelectorAll('input:not(:disabled), select:not(:disabled), button:not(:disabled)')];
+                    const controls = [...dialog.querySelectorAll('input, select, button, textarea, summary')]
+                        .filter(control => !control.disabled && control.getClientRects().length);
                     const first = controls[0] || dialog;
                     const last = controls.at(-1) || dialog;
                     if (event.shiftKey ? event.target === first || event.target === dialog :
@@ -700,14 +808,20 @@
         const select = create(parent, 'select', 'ui-fontpicker-' + name + '-select');
         select.setAttribute('aria-label', picker.translate(name));
         select.size = 8;
-        for (const item of choices) create(select, 'option', '', item).value = item;
+        let previousChoices;
         select.addEventListener('change', event => update(select.value, event));
         text.addEventListener('input', event => update(text.value, event));
         text.addEventListener('change', event => {
             update(text.value, event);
             text.value = value();
         });
-        return {repaint(active) {
+        return {select, repaint(active) {
+            const items = typeof choices === 'function' ? choices() : choices;
+            if (items !== previousChoices) {
+                select.replaceChildren();
+                for (const item of items) create(select, 'option', '', item).value = item;
+                previousChoices = items;
+            }
             const current = value();
             if (active !== text) text.value = current;
             select.value = current;
@@ -726,38 +840,150 @@
 
     FontPicker.parts = {
         family: function (picker, parent) {
-            const families = picker.options.families;
-            const names = families.map(family => family.name);
-            if (picker.options.nullable) names.unshift('');
-            return choice(picker, parent, 'family', names, (text, event) => {
+            const {families, nullable} = picker.options;
+            const catalog = new Map(families.map(family => [family.name, family]));
+            const names = Array.from(catalog.keys());
+            if (nullable) names.unshift('');
+            const search = create(parent, 'input', 'ui-fontpicker-family-search');
+            search.type = 'search';
+            search.placeholder = picker.translate('search-families');
+            search.setAttribute('aria-label', search.placeholder);
+            const selectFamily = (text, event) => {
                 const name = text.trim();
-                if (!name && !picker.options.nullable) return;
+                if (!name && !nullable) return;
                 const family = families.find(item => item.name.toLowerCase() === name.toLowerCase());
-                const value = new Font({'font-family': name}, picker.document).css['font-family'];
-                if (name && !family && !value) return;
-                picker.changeCss({'font-family': family?.faces.slice() || value}, event);
-            }, () => {
-                const family = picker.font.css['font-family'] || '';
-                const first = (Array.isArray(family) ? family[0] : family.split(',')[0]).replace(/^['"]|['"]$/g, '');
-                return families.find(item => item.name.toLowerCase() === first.toLowerCase())?.name ||
-                    (Array.isArray(family) ? family.join(', ') : family);
-            });
+                const value = new Font({'font-family': family ? familyFaces(family) : name},
+                    picker.document).css['font-family'];
+                if (name && !value) return;
+                const css = {'font-family': value};
+                if (firstFace(value).toLowerCase() !== firstFace(picker.font.css['font-family']).toLowerCase()) {
+                    css['font-variation-settings'] = null;
+                }
+                picker.changeCss(css, event);
+            };
+            const control = choice(picker, parent, 'family', names, selectFamily, () =>
+                picker.selectedFamily()?.name || cssValue(picker.font.css['font-family']) || '');
+            const status = create(parent, 'div', 'ui-fontpicker-font-status');
+            status.setAttribute('role', 'status');
+            const recentLabel = create(parent, 'label', '', picker.translate('recent-families'));
+            const recent = create(recentLabel, 'select', 'ui-fontpicker-recent');
+            recent.addEventListener('change', event => selectFamily(recent.value, event));
+            let previousRecent;
+
+            function filter() {
+                const query = search.value.trim().toLowerCase();
+                let matches = 0;
+                for (const option of control.select.options) {
+                    const family = catalog.get(option.value);
+                    option.hidden = Boolean(query && (!family ||
+                        ![family.name, ...familyFaces(family)].some(name => name.toLowerCase().includes(query))));
+                    if (!option.hidden) matches++;
+                }
+                if (control.select.selectedOptions[0]?.hidden) control.select.selectedIndex = -1;
+                status.textContent = !matches ? picker.translate('no-families') :
+                    picker.fontLoadState ? picker.translate(picker.fontLoadState) : '';
+            }
+
+            search.addEventListener('input', filter);
+            return {repaint(active) {
+                control.repaint(active);
+                filter();
+                const loadedFaces = new Set(Array.from(picker.document.fonts || [])
+                    .filter(face => face.status === 'loaded').map(face => firstFace(face.family).toLowerCase()));
+                for (const option of control.select.options) {
+                    const family = catalog.get(option.value);
+                    if (!family || option.style.fontFamily) continue;
+                    const faces = familyFaces(family);
+                    if (!family.webFonts?.length || loadedFaces.has(faces[0].toLowerCase())) {
+                        option.style.fontFamily = cssValue(faces);
+                    }
+                }
+                if (picker.recentFamilies !== previousRecent) {
+                    previousRecent = picker.recentFamilies;
+                    recentLabel.hidden = !previousRecent.length;
+                    recent.replaceChildren();
+                    create(recent, 'option', '', '—').value = '';
+                    for (const css of previousRecent) {
+                        create(recent, 'option', '', firstFace(css)).value = css;
+                    }
+                }
+                recent.value = '';
+            }};
         },
 
         style: function (picker, parent) {
-            const {styles} = picker.options;
-            return choice(picker, parent, 'style', styles.map(style => style.name), (text, event) => {
-                const style = styles.find(item => item.name.toLowerCase() === text.trim().toLowerCase());
+            const styles = () => picker.selectedFamily()?.styles ?? picker.options.styles;
+            const names = new WeakMap();
+            return choice(picker, parent, 'style', () => {
+                const list = styles();
+                if (!names.has(list)) names.set(list, list.map(style => style.name));
+                return names.get(list);
+            }, (text, event) => {
+                const style = styles().find(item => item.name.toLowerCase() === text.trim().toLowerCase());
                 if (style) picker.changeCss({
-                    'font-weight': style.weight === 'normal' ? null : style.weight,
-                    'font-style': style.style === 'normal' ? null : style.style
+                    'font-weight': style.weight ?? 'normal',
+                    'font-style': style.style ?? 'normal',
+                    'font-stretch': style.stretch
                 }, event);
             }, () => {
                 const weight = picker.font.css['font-weight'] || 'normal';
                 const style = picker.font.css['font-style'] || 'normal';
-                return styles.find(item => item.weight === weight && item.style === style)?.name ||
-                    [weight, style].filter(value => value !== 'normal').join(' ');
+                const stretch = picker.font.css['font-stretch'] || 'normal';
+                return styles().find(item => String(item.weight ?? 'normal') === String(weight) &&
+                    (item.style ?? 'normal') === style && (item.stretch ?? 'normal') === stretch)?.name ||
+                    [weight, style, stretch].filter(value => value !== 'normal').join(' ');
             });
+        },
+
+        axes: function (picker, parent) {
+            const fieldset = create(parent, 'fieldset', 'ui-fontpicker-settings');
+            create(fieldset, 'legend', '', picker.translate('font-axes'));
+            const fields = create(fieldset, 'div', 'ui-fontpicker-axis-fields');
+            let previousFamily;
+            let controls = [];
+            function settings() {
+                const value = picker.font.css['font-variation-settings'] || '';
+                return new Map(Array.from(value.matchAll(/"([^"]{4})"\s+(-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)/gi),
+                    ([, tag, number]) => [tag, number]));
+            }
+            return {repaint(active) {
+                const family = picker.selectedFamily();
+                if (family !== previousFamily) {
+                    previousFamily = family;
+                    fields.replaceChildren();
+                    const definitions = Object.entries(family?.axes || {}).filter(([tag, axis]) =>
+                        /^[\x20-\x21\x23-\x26\x28-\x5b\x5d-\x7e]{4}$/.test(tag) &&
+                        Number.isFinite(axis.min) && Number.isFinite(axis.max) && axis.min <= axis.max);
+                    controls = definitions.map(([tag, axis]) => {
+                        const label = create(fields, 'label', '', axis.label || tag);
+                        const input = create(label, 'input', 'ui-fontpicker-axis');
+                        input.type = 'number';
+                        input.min = axis.min;
+                        input.max = axis.max;
+                        input.step = 'any';
+                        if (Number.isFinite(axis.default)) input.placeholder = axis.default;
+                        input.disabled = picker.options.disabled;
+                        input.addEventListener('change', event => {
+                            if (!input.validity.valid) {
+                                input.value = settings().get(tag) || '';
+                                return;
+                            }
+                            const values = settings();
+                            if (input.value) values.set(tag, input.value);
+                            else values.delete(tag);
+                            const css = Array.from(values, ([name, number]) =>
+                                JSON.stringify(name) + ' ' + number).join(', ');
+                            picker.changeCss({'font-variation-settings': css}, event);
+                        });
+                        return [tag, input];
+                    });
+                }
+                parent.hidden = !controls.length;
+                const values = settings();
+                for (const [tag, input] of controls) {
+                    if (active !== input) input.value = values.get(tag) || '';
+                }
+            }};
         },
 
         size: function (picker, parent) {
@@ -786,16 +1012,24 @@
                     input.addEventListener('change', event => {
                         let value = input.value.trim();
                         if (checkbox) {
-                            const words = new Set((picker.font.css[property] || '').split(/\s+/).filter(Boolean));
-                            if (input.checked) words.add(name);
-                            else words.delete(name);
-                            value = [...words].join(' ');
+                            if (name === 'small-caps') {
+                                value = input.checked ? name : 'normal';
+                            } else {
+                                const decoration = picker.document.createElement('span').style;
+                                decoration.setProperty(property, picker.font.css[property] || 'none');
+                                const lines = new Set(decoration.textDecorationLine.split(/\s+/)
+                                    .filter(word => ['underline', 'overline', 'line-through', 'blink'].includes(word)));
+                                if (input.checked) lines.add(name);
+                                else lines.delete(name);
+                                decoration.textDecorationLine = [...lines].join(' ') || 'none';
+                                value = decoration.getPropertyValue(property) || decoration.textDecorationLine;
+                            }
                         } else {
                             if (/^-?\d*\.?\d+$/.test(value) && name !== 'color') {
                                 value += name === 'line-height' ? '%' : 'px';
                             }
                             const font = new Font({[property]: value}, picker.document);
-                            if (value && value !== defaults[property] && !font.css[property]) {
+                            if (value && !font.css[property]) {
                                 input.value = picker.font.css[property] || '';
                                 return;
                             }
@@ -817,11 +1051,71 @@
         },
 
         preview: function (picker, parent) {
+            const text = () => picker.previewText ?? picker.options.preview ?? picker.translate('preview');
+            if (picker.options.editablePreview) {
+                const label = create(parent, 'label', '', picker.translate('preview-text'));
+                const editor = create(label, 'textarea', 'ui-fontpicker-preview-input');
+                editor.rows = 2;
+                editor.value = text();
+                editor.addEventListener('input', () => {
+                    picker.previewText = editor.value;
+                    sample.textContent = editor.value;
+                });
+            }
             const outer = create(parent, 'div', 'ui-fontpicker-preview-outer');
-            const sample = create(outer, 'div', 'ui-fontpicker-preview-text',
-                picker.options.preview ?? picker.translate('preview'));
+            const sample = create(outer, 'div', 'ui-fontpicker-preview-text', text());
             return {repaint() {
                 applyFont(sample, picker.font.set ? picker.font.css : {});
+            }};
+        },
+
+        css: function (picker, parent) {
+            const {presets, nullable} = picker.options;
+            if (presets.length) {
+                const label = create(parent, 'label', '', picker.translate('presets'));
+                const select = create(label, 'select', 'ui-fontpicker-presets');
+                create(select, 'option', '', '—').value = '';
+                for (const [index, preset] of presets.entries()) {
+                    create(select, 'option', '', preset.name).value = index;
+                }
+                select.addEventListener('change', event => {
+                    if (select.value !== '') picker.change(picker.parseFont(presets[select.value].css), event);
+                    select.value = '';
+                });
+            }
+            const details = create(parent, 'details', 'ui-fontpicker-css');
+            create(details, 'summary', '', picker.translate('font-css'));
+            const editor = create(details, 'textarea', 'ui-fontpicker-css-input');
+            editor.setAttribute('aria-label', picker.translate('font-css'));
+            editor.rows = 4;
+            editor.spellcheck = false;
+            const status = create(details, 'div', 'ui-fontpicker-css-status');
+            status.setAttribute('role', 'status');
+            button(details, 'ui-fontpicker-css-apply', picker.translate('apply-css'), event => {
+                const font = picker.parseFont(editor.value);
+                if (!font.set && (editor.value.trim() || !nullable)) {
+                    status.textContent = picker.translate('invalid-css');
+                    return;
+                }
+                picker.change(font, event);
+                editor.value = font.getCss();
+                status.textContent = '';
+            });
+            if (nullable) {
+                button(details, 'ui-fontpicker-css-reset', picker.translate('reset-font'), event => {
+                    picker.change(picker.parseFont(''), event);
+                    editor.value = '';
+                    status.textContent = '';
+                });
+            }
+            editor.addEventListener('input', () => { status.textContent = ''; });
+            let previous;
+            return {repaint() {
+                const css = picker.getFont();
+                if (css === previous) return;
+                previous = css;
+                editor.value = css;
+                status.textContent = '';
             }};
         }
     };

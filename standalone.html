@@ -15,7 +15,15 @@
     <div id="inline"></div>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            new FontPicker('#font', {showOn: 'button', showNoneButton: true, altField: '#sample'});
+            new FontPicker('#font', {
+                showOn: 'button',
+                showNoneButton: true,
+                altField: '#sample',
+                presets: [
+                    {name: 'Headline', css: 'font-family: Georgia, serif; font-size: 32px; font-weight: bold'},
+                    {name: 'Body text', css: 'font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5'}
+                ]
+            });
             new FontPicker('#inline', {regional: 'nl'});
         });
     </script>
