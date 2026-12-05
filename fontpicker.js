@@ -465,15 +465,76 @@
         return Promise.all(loads).then(results => results.every(Boolean));
     }
 
-    function popupPosition(picker) {
-        const anchor = (picker.trigger || picker.element).getBoundingClientRect();
-        const {dialog} = picker;
-        const {innerWidth, innerHeight} = picker.document.defaultView;
-        const left = Math.max(0, Math.min(anchor.left, innerWidth - dialog.offsetWidth));
-        const top = anchor.bottom + dialog.offsetHeight > innerHeight && anchor.top > innerHeight - anchor.bottom
-            ? Math.max(0, anchor.top - dialog.offsetHeight) : anchor.bottom;
-        Object.assign(dialog.style, {left: left + 'px', top: top + 'px'});
+    // BEGIN GENERATED PICKER CORE
+    // Source: vanderlee/picker-core @ 839f88a86c580c4d0dd2d52d10ecc5142c26e902
+    /*! Picker Core | Copyright (c) Martijn van der Lee | MIT */
+    function placePopup(dialog, options) {
+        const anchor = options.of;
+        if (!anchor) return;
+        const document = dialog.ownerDocument;
+        const window = document.defaultView;
+        const viewport = {left: 0, top: 0, width: window.innerWidth, height: window.innerHeight};
+        const target = anchor === window || anchor === document ? viewport : anchor.getBoundingClientRect();
+        const bounds = options.within?.getBoundingClientRect?.() || viewport;
+        const popup = dialog.getBoundingClientRect();
+        const ratios = {left: 0, top: 0, center: 0.5, right: 1, bottom: 1};
+
+        function alignment(value, axis, size) {
+            const words = (value || 'center').trim().split(/\s+/);
+            if (words.length === 1) {
+                if (/^(top|bottom)/.test(words[0])) words.unshift('center');
+                else words.push('center');
+            }
+            const word = words[axis];
+            const match = /^(left|right|top|bottom|center)?([+-][\d.]+%?)?$/.exec(word);
+            const offset = parseFloat(match?.[2]) || 0;
+            return {ratio: ratios[match?.[1]] ?? 0.5, offset: match?.[2]?.endsWith('%') ? offset * size / 100 : offset};
+        }
+
+        const collisions = (options.collision || 'flip').split(/\s+/);
+        const coordinates = ['left', 'top'].map((side, index) => {
+            const dimension = index === 0 ? 'width' : 'height';
+            const at = alignment(options.at, index, target[dimension]);
+            const my = alignment(options.my, index, popup[dimension]);
+            const collision = collisions[index] || collisions[0];
+            const min = bounds[side];
+            const max = min + bounds[dimension] - popup[dimension];
+            const overflow = value => Math.max(min - value, 0) + Math.max(value - max, 0);
+            let position = target[side] + at.ratio * target[dimension] - my.ratio * popup[dimension] + at.offset + my.offset;
+            if (collision.includes('flip')) {
+                const flipped = target[side] + (1 - at.ratio) * target[dimension] -
+                    (1 - my.ratio) * popup[dimension] - at.offset - my.offset;
+                if (overflow(flipped) < overflow(position)) position = flipped;
+            }
+            return collision.includes('fit') ? Math.max(min, Math.min(max, position)) : position;
+        });
+        dialog.style.left = '0px';
+        dialog.style.top = '0px';
+        const origin = dialog.getBoundingClientRect();
+        const position = {left: coordinates[0] - origin.left, top: coordinates[1] - origin.top};
+        if (options.using) options.using.call(dialog, position);
+        else {
+            dialog.style.left = position.left + 'px';
+            dialog.style.top = position.top + 'px';
+        }
     }
+
+    /*! Picker Core | Copyright (c) Martijn van der Lee | MIT */
+    function observePopupPosition(dialog, position, signal) {
+        if (signal.aborted) return;
+        const window = dialog.ownerDocument.defaultView;
+        position();
+        if (signal.aborted) return;
+
+        if (window.ResizeObserver) {
+            const observer = new window.ResizeObserver(position);
+            observer.observe(dialog);
+            signal.addEventListener('abort', () => observer.disconnect(), {once: true});
+        }
+        window.addEventListener('resize', position, {signal});
+        window.addEventListener('scroll', position, {signal, capture: true});
+    }
+    // END GENERATED PICKER CORE
 
     function FontPicker(element, options = {}, adapter = {}) {
         if (typeof element === 'string') element = globalThis.document.querySelector(element);
@@ -1121,18 +1182,17 @@
                 dialog.focus();
             }
             const position = () => {
-                if (!this.adapter.position?.(dialog, this.options.position, this.trigger || this.element)) {
-                    popupPosition(this);
+                const anchor = this.trigger || this.element;
+                if (!this.adapter.position?.(dialog, this.options.position, anchor)) {
+                    placePopup(dialog, {
+                        of: anchor,
+                        my: 'left top',
+                        at: 'left bottom',
+                        collision: 'fit flipfit'
+                    });
                 }
             };
-            position();
-            if (window.ResizeObserver) {
-                const observer = new window.ResizeObserver(position);
-                observer.observe(dialog);
-                signal.addEventListener('abort', () => observer.disconnect(), {once: true});
-            }
-            window.addEventListener('resize', position, {signal});
-            window.addEventListener('scroll', position, {signal, capture: true});
+            observePopupPosition(dialog, position, signal);
             document.addEventListener('pointerdown', event => {
                 if (this.options.closeOnOutside && !this.options.modal &&
                     ![dialog, this.element, this.trigger, ...this.targets()].some(node => node?.contains(event.target))) {

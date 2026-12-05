@@ -141,3 +141,9 @@ Run `npm ci`, `npx playwright install`, and `npm run test:browser` to run the Ch
 See [the standalone demo](standalone.html) and [the jQuery UI demo](index.html).
 
 Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.
+
+### Updating the shared popup code
+
+FontPicker bundles popup positioning from `vanderlee/picker-core`.
+From the Picker Core checkout, run `node scripts/sync.js fontpicker ../fontpicker`
+and commit the updated bundle.
