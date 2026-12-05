@@ -183,3 +183,49 @@
 .ui-fontpicker-local-fonts {
     margin-top: 0.375rem;
 }
+
+.ui-fontpicker-virtual-list {
+    max-height: 168px;
+    overflow-anchor: none;
+}
+
+.ui-fontpicker-virtual-list [role="option"] {
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 24px;
+    padding-block: 2px;
+}
+
+.ui-fontpicker-preview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.ui-fontpicker-preview-outer[data-layout="paragraph"],
+.ui-fontpicker-preview-outer[data-layout="heading"] {
+    place-items: start;
+    width: var(--fontpicker-preview-width, 320px);
+    max-width: 100%;
+    box-sizing: border-box;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.ui-fontpicker-preview-outer[data-layout="heading"] .ui-fontpicker-preview-text {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+@media (forced-colors: active) {
+    .ui-fontpicker-family-list .ui-fontpicker-active {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        outline: 1px solid HighlightText;
+        outline-offset: -1px;
+    }
+}

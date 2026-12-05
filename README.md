@@ -109,6 +109,35 @@ new FontPicker('#font', {
 - **Target preview.** Pass an element, selector, or collection to `previewTarget` to preview edits on the actual text. Save keeps the edits, and Cancel restores the target's previous inline font declarations. Destroying a picker with an open popup also rolls back the preview. The target option takes precedence when an element also appears in `altField`. For a selection managed by an editor, pass the element representing that selection.
 - **Installed fonts.** `localFonts: true` shows a **Browse installed fonts** button in browsers that expose the Local Font Access API. Permission is requested when the user uses that button. Imported family names stay in the picker instance. The configured catalog remains available if access is denied or unavailable.
 
+## Editor integration
+
+Use `preserveCss: true` for authored CSS declaration strings or inline styles. The picker retains the declaration text and adds overrides for edited properties, carrying forward the original priority. Clearing a property backed by a shorthand adds an `unset` override so other shorthand values stay in effect. The default normalized CSS output remains available for integrations that consume only font declarations.
+
+Pass `selection` as an array of CSS strings, font property objects, or elements to edit a selection with differing styles. Fontpicker shows mixed fields and leaves them out of the patch until the user edits them. With a selection configured, the host acts as a control and the editor owns the document changes. Supply a new `selection` through `option()` when the editor selection changes.
+
+```js
+new FontPicker('#font-button', {
+  inline: false,
+  showOn: 'click',
+  selection: [
+    'font-size: 16px; font-weight: normal',
+    'font-size: 20px; font-weight: bold'
+  ],
+  commit(event, {changes}) {
+    // Apply this property patch as one undoable editor transaction.
+    editor.applyFontPatch(changes);
+  }
+});
+```
+
+A popup emits one `fontpickercommit` event after saving changed styles. A canceled popup emits no commit. Standalone inline edits commit as they are made. The commit detail includes `changes` (CSS property names mapped to values or `null` to clear), `priorities`, and `previousStyle`. Applications with their own undo and rendering can omit `previewTarget` and apply the patch in the commit handler.
+
+The preview offers sample, paragraph, and heading layouts. Set `previewLayout` and the pixel width `previewWidth` to choose their starting values. Preview layout and text are UI state independent of the selected CSS.
+
+## Browser tests
+
+Run `npm ci`, `npx playwright install`, and `npm run test:browser` to run the Chromium, Firefox, and WebKit checks. CI installs each browser's system dependencies. The suite covers narrowed viewports, keyboard focus and selection, forced colors where the engine supports emulation, and a 5,000-family catalog.
+
 See [the standalone demo](standalone.html) and [the jQuery UI demo](index.html).
 
 Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.

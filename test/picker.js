@@ -393,3 +393,73 @@ QUnit.test('installed-font browsing is user-initiated and falls back when access
         else delete window.queryLocalFonts;
     }
 });
+
+QUnit.test('authored CSS keeps shorthand, variables, priorities and unrelated declarations', assert => {
+    const host = document.createElement('input');
+    const original = '/* type */ font: italic 16px/1.4 Georgia !important; color: var(--ink); --ink: blue; padding: 2px';
+    host.value = original;
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {preserveCss: true});
+    picker.open();
+    assert.equal(picker.getFont(), original);
+    const size = picker.dialog.querySelector('.ui-fontpicker-size-text');
+    size.value = '21';
+    fire(size, 'input');
+    assert.ok(picker.getFont().startsWith(original));
+    assert.ok(picker.getFont().includes('font-size:21px !important'));
+    size.value = '22';
+    fire(size, 'input');
+    assert.notOk(picker.getFont().includes('21px'));
+    picker.close();
+    host.style.cssText = picker.getFont();
+    assert.equal(host.style.fontSize, '22px');
+    assert.equal(host.style.getPropertyPriority('font-size'), 'important');
+    assert.equal(host.style.getPropertyValue('--ink').trim(), 'blue');
+    picker.open();
+    picker.dialog.querySelector('.ui-fontpicker-css-reset').click();
+    assert.ok(picker.getFont().includes('/* type */'));
+    assert.ok(picker.getFont().includes('padding: 2px'));
+    assert.ok(picker.getFont().includes('--ink: blue'));
+    assert.notOk(picker.getFont().includes('font-size:'));
+    picker.close(true);
+    assert.ok(host.value.includes('font-size:22px !important'));
+    picker.destroy();
+});
+
+QUnit.test('mixed text edits produce one commit patch and preview only the edited properties', assert => {
+    const fixture = document.querySelector('#qunit-fixture');
+    fixture.innerHTML = '<button>Font</button><span style="font-size:12px;font-weight:400">A</span>' +
+        '<span style="font-size:16px;font-weight:700">B</span>';
+    const [a, b] = fixture.querySelectorAll('span');
+    const commits = [];
+    const host = $(fixture.querySelector('button'));
+    host.fontpicker({
+        showOn: 'click',
+        selection: [a, b],
+        previewTarget: [a, b],
+        commit(event, detail) { commits.push(detail.changes); }
+    });
+    host.fontpicker('open');
+    const size = () => document.querySelector('.ui-fontpicker-size-text');
+    assert.equal(size().placeholder, 'Mixed');
+    size().value = '20';
+    fire(size(), 'input');
+    assert.equal(a.style.fontSize, '20px');
+    assert.equal(b.style.fontSize, '20px');
+    assert.equal(b.style.fontWeight, '700');
+    assert.equal(commits.length, 0);
+    host.fontpicker('close', true);
+    assert.equal(a.style.fontSize, '12px');
+    assert.equal(b.style.fontSize, '16px');
+    assert.equal(commits.length, 0);
+    host.fontpicker('open');
+    size().value = '21';
+    fire(size(), 'input');
+    size().value = '22';
+    fire(size(), 'input');
+    host.fontpicker('close');
+    assert.deepEqual(commits, [{'font-size': '22px'}]);
+    assert.equal(b.style.fontSize, '22px');
+    assert.equal(host[0].getAttribute('style'), null);
+    host.fontpicker('destroy');
+});

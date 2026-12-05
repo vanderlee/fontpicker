@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- Added authored CSS preservation, mixed-selection editing, and commit events for editor undo integration.
+- Added layout and width controls for the preview and virtualized large family lists.
+- Added Chromium, Firefox, and WebKit accessibility and layout checks in CI.
+
 - Added a keyboard-accessible family combobox, catalog metadata filters, favorites, and named collections.
 - Added live preview on target text with rollback on cancel, and OpenType controls driven by family metadata.
 - Added opt-in installed-font browsing through the browser's Local Font Access API.
