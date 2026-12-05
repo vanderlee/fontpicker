@@ -144,3 +144,42 @@
 .ui-fontpicker [hidden] {
     display: none;
 }
+
+.ui-fontpicker-family-filters {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.ui-fontpicker-family-list {
+    max-height: 10em;
+    overflow: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid GrayText;
+    background: Canvas;
+    color: CanvasText;
+}
+
+.ui-fontpicker-family-list [role="option"] {
+    padding: 0.125em 0.375em;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.ui-fontpicker-family-list [aria-selected="true"],
+.ui-fontpicker-favorite[aria-pressed="true"] {
+    font-weight: bold;
+}
+
+.ui-fontpicker-family-list .ui-fontpicker-active,
+.ui-fontpicker-family-list [role="option"]:hover {
+    color: HighlightText;
+    background: Highlight;
+}
+
+.ui-fontpicker-favorite,
+.ui-fontpicker-local-fonts {
+    margin-top: 0.375rem;
+}
