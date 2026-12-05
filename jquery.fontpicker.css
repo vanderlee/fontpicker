@@ -105,3 +105,42 @@
     gap: 0.25em;
     margin-inline-start: 0.3em;
 }
+
+.ui-fontpicker-family-search {
+    margin-bottom: 0.375rem;
+}
+
+.ui-fontpicker-font-status:not(:empty) {
+    margin-top: 0.25rem;
+    font-size: 0.875em;
+}
+
+.ui-fontpicker-axis-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+}
+
+.ui-fontpicker-grid textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    font: inherit;
+    resize: vertical;
+}
+
+.ui-fontpicker-css summary {
+    cursor: pointer;
+}
+
+.ui-fontpicker-css textarea {
+    font-family: monospace;
+}
+
+.ui-fontpicker-css button {
+    margin: 0.375rem 0.375rem 0 0;
+}
+
+.ui-fontpicker [hidden] {
+    display: none;
+}

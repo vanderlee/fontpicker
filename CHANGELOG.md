@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- Added searchable font families, recent families, and configurable typography presets.
+- Added caller-supplied web fonts, family-specific styles, and variable font axis controls.
+- Added editable preview text and a CSS editor that preserves explicit reset values and unitless line height.
+
 - Added standalone browser, CommonJS, and ES module entry points with optional jQuery and jQuery UI peers.
 - Added a text-color control and completed live preview, alternate-field updates, and popup commit and cancel behavior.
 - Fixed font copying, control synchronization, disabled state, and widget cleanup.

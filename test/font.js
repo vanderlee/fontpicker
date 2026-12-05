@@ -39,7 +39,7 @@ QUnit.test("Font constructor color", function(assert) {
 
 QUnit.test("Font constructor line-height", function(assert) {
 	var font = new $.fontpicker.Font(' line-height : normal ; ');
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'line-height:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' line-height : 100% ; ');
@@ -55,7 +55,7 @@ QUnit.test("Font constructor line-height", function(assert) {
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' line-height : 2 ; ');
-	assert.equal(font.getCss(), 'line-height:200%');
+	assert.equal(font.getCss(), 'line-height:2');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' line-height : foobar ; ');
@@ -65,7 +65,7 @@ QUnit.test("Font constructor line-height", function(assert) {
 
 QUnit.test("Font constructor text-decoration", function(assert) {
 	var font = new $.fontpicker.Font(' text-decoration : none ; ');	
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'text-decoration:none');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' text-decoration : underline ; ');	
@@ -79,7 +79,7 @@ QUnit.test("Font constructor text-decoration", function(assert) {
 
 QUnit.test("Font constructor font-weight", function(assert) {
 	var font = new $.fontpicker.Font(' font-weight : normal ; ');
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'font-weight:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' font-weight : bold ; ');
@@ -93,7 +93,7 @@ QUnit.test("Font constructor font-weight", function(assert) {
 
 QUnit.test("Font constructor font-style", function(assert) {
 	var font = new $.fontpicker.Font(' font-style : normal ; ');	
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'font-style:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' font-style : italic ; ');	
@@ -107,7 +107,7 @@ QUnit.test("Font constructor font-style", function(assert) {
 
 QUnit.test("Font constructor font-variant", function(assert) {
 	var font = new $.fontpicker.Font(' font-variant : normal ; ');
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'font-variant:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' font-variant : small-caps ; ');
@@ -121,7 +121,7 @@ QUnit.test("Font constructor font-variant", function(assert) {
 
 QUnit.test("Font constructor letter-spacing", function(assert) {
 	var font = new $.fontpicker.Font(' letter-spacing : normal ; ');
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'letter-spacing:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' letter-spacing : 2px ; ');
@@ -139,7 +139,7 @@ QUnit.test("Font constructor multiple", function(assert) {
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' font-family : Arial ; font-variant: normal ; ');
-	assert.equal(font.getCss(), 'font-family:Arial');
+	assert.equal(font.getCss(), 'font-family:Arial;font-variant:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' font-family : Arial ; font-variant: foobar ; ');
@@ -147,7 +147,7 @@ QUnit.test("Font constructor multiple", function(assert) {
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' letter-spacing : normal ; font-variant: foobar ; ');
-	assert.equal(font.getCss(), '');
+	assert.equal(font.getCss(), 'letter-spacing:normal');
 	assert.equal(font.set, false);	
 	
 	var font = new $.fontpicker.Font(' letter-spacing : foobar ; font-variant: foobar ; ');
