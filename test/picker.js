@@ -4,6 +4,21 @@ function fire(element, type) {
     element.dispatchEvent(new Event(type, {bubbles: true}));
 }
 
+function press(element, key, options) {
+    element.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...options}));
+}
+
+function chooseFamily(picker, name) {
+    const combo = picker.dialog.querySelector('[role=combobox]');
+    combo.focus();
+    combo.value = name;
+    fire(combo, 'input');
+    const option = [...picker.dialog.querySelectorAll('[role=option]')].find(item => item.textContent === name);
+    if (option) option.click();
+    else press(combo, 'Enter');
+    return combo;
+}
+
 QUnit.test('standalone popup edits, restores and commits font CSS', assert => {
     const fixture = document.querySelector('#qunit-fixture');
     fixture.innerHTML = '<input id="host" value="font-size: 18px"><input id="alt">';
@@ -41,7 +56,7 @@ QUnit.test('inline controls refresh after setFont and disabled state covers all 
     const picker = new FontPicker(host, {inline: true, regional: 'unknown'});
     picker.setFont('font-family:Georgia;font-size:1.5rem;color:blue;text-decoration:underline');
     const view = picker.dialog;
-    assert.equal(view.querySelector('.ui-fontpicker-family-select').value, 'Georgia');
+    assert.equal(view.querySelector('[role=combobox]').value, 'Georgia');
     assert.equal(view.querySelector('.ui-fontpicker-size-text').value, '1.5rem');
     assert.equal(view.querySelector('.ui-fontpicker-setting-color').value, 'rgb(0, 0, 255)');
     assert.ok(view.querySelector('.ui-fontpicker-setting-underline').checked);
@@ -145,21 +160,18 @@ QUnit.test('font search and recent families respect popup commit and cancel', as
     const picker = new FontPicker(fixture.querySelector('input'), {recentLimit: 1});
     picker.open();
     const search = picker.dialog.querySelector('.ui-fontpicker-family-search');
-    const families = picker.dialog.querySelector('.ui-fontpicker-family-select');
+    const families = picker.dialog.querySelector('[role=listbox]');
     search.value = 'times';
     fire(search, 'input');
-    assert.deepEqual([...families.options].filter(option => !option.hidden).map(option => option.value),
-        ['Times New Roman']);
+    assert.deepEqual([...families.children].map(option => option.textContent), ['Times New Roman']);
     assert.equal(picker.getFont(), '', 'filtering leaves the font unchanged');
-    families.value = 'Times New Roman';
-    fire(families, 'change');
+    press(search, 'ArrowDown');
+    press(search, 'Enter');
     assert.ok(picker.getFont().includes('Times New Roman'));
     picker.close();
     picker.open();
     assert.equal(picker.dialog.querySelector('.ui-fontpicker-recent option:last-child').textContent, 'Times New Roman');
-    const family = picker.dialog.querySelector('.ui-fontpicker-family-select');
-    family.value = 'Verdana';
-    fire(family, 'change');
+    chooseFamily(picker, 'Verdana');
     picker.close(true);
     picker.open();
     assert.equal(picker.dialog.querySelector('.ui-fontpicker-recent option:last-child').textContent, 'Times New Roman');
@@ -198,9 +210,7 @@ QUnit.test('presets, family styles, axes and preview share the widget state', as
     fire(editor, 'input');
     assert.equal(sample.textContent, editor.value);
     assert.ok(!host.fontpicker('getFont').includes(editor.value), 'preview text never enters the CSS output');
-    const family = picker.dialog.querySelector('.ui-fontpicker-family-select');
-    family.value = 'Georgia';
-    fire(family, 'change');
+    chooseFamily(picker, 'Georgia');
     assert.ok(!host.fontpicker('getFont').includes('font-variation-settings'));
     assert.ok(picker.dialog.querySelector('.ui-fontpicker-axes-container').hidden);
     host.fontpicker('destroy');
@@ -222,4 +232,164 @@ QUnit.test('a web font load failure leaves the selected CSS and fallback usable'
     assert.ok(picker.getFont().endsWith('serif'));
     assert.ok(picker.dialog.querySelector('.ui-fontpicker-font-status').textContent);
     picker.destroy();
+});
+
+QUnit.test('family combobox applies only confirmed choices and gives the list first use of Escape', assert => {
+    const host = document.createElement('input');
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {okOnEnter: true});
+    host.focus();
+    press(host, 'ArrowDown', {altKey: true});
+    const combo = picker.dialog.querySelector('[role=combobox]');
+    assert.strictEqual(document.activeElement, combo);
+    assert.equal(combo.getAttribute('aria-expanded'), 'true');
+    combo.value = 'Geor';
+    fire(combo, 'input');
+    press(combo, 'ArrowDown');
+    const active = document.getElementById(combo.getAttribute('aria-activedescendant'));
+    assert.equal(active.textContent, 'Georgia');
+    assert.equal(picker.getFont(), '');
+    press(combo, 'Enter');
+    assert.ok(picker.getFont().includes('Georgia'));
+    assert.ok(picker.opened, 'Enter commits the family inside the popup');
+    assert.equal(combo.getAttribute('aria-expanded'), 'false');
+    press(combo, 'ArrowDown');
+    press(combo, 'Escape');
+    assert.ok(picker.opened, 'first Escape closes the list');
+    assert.notOk(combo.hasAttribute('aria-activedescendant'));
+    press(combo, 'Escape');
+    assert.notOk(picker.opened, 'second Escape cancels the popup');
+    assert.equal(host.value, '');
+    picker.destroy();
+});
+
+QUnit.test('catalog filters combine and use declared coverage', assert => {
+    const host = document.createElement('div');
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {
+        families: [
+            {name: 'North', category: 'serif', scripts: ['Latin', 'Cyrillic']},
+            {name: 'South', category: 'sans-serif', scripts: ['Latin']},
+            {name: 'East', category: 'serif', faces: ['East', 'North', 'serif']}
+        ],
+        collections: [{name: 'Brand', families: ['North', 'East']}],
+        favorites: ['South']
+    });
+    const collection = picker.dialog.querySelector('.ui-fontpicker-family-collection');
+    const script = picker.dialog.querySelector('.ui-fontpicker-family-script');
+    const category = picker.dialog.querySelector('.ui-fontpicker-family-category');
+    const names = () => [...picker.dialog.querySelectorAll('[role=option]')].map(option => option.textContent);
+    collection.value = '0';
+    fire(collection, 'change');
+    assert.deepEqual(names(), ['North', 'East']);
+    script.value = 'Cyrillic';
+    fire(script, 'change');
+    assert.deepEqual(names(), ['North'], 'an available fallback does not imply script coverage');
+    category.value = 'sans-serif';
+    fire(category, 'change');
+    assert.deepEqual(names(), []);
+    category.value = '';
+    fire(category, 'change');
+    script.value = '';
+    fire(script, 'change');
+    chooseFamily(picker, 'North');
+    const favorite = picker.dialog.querySelector('.ui-fontpicker-favorite');
+    favorite.click();
+    assert.equal(favorite.getAttribute('aria-pressed'), 'true');
+    collection.value = 'favorites';
+    fire(collection, 'change');
+    assert.deepEqual(names(), ['North', 'South']);
+    favorite.click();
+    assert.deepEqual(names(), ['South']);
+    picker.destroy();
+});
+
+QUnit.test('target preview restores font styles and keeps unrelated changes on cancel', assert => {
+    const fixture = document.querySelector('#qunit-fixture');
+    fixture.innerHTML = '<input><p style="font-weight: 700 !important; color: red; display: block">Preview</p>';
+    const target = fixture.querySelector('p');
+    const host = $(fixture.querySelector('input'));
+    host.fontpicker({previewTarget: target, altField: target});
+    host.fontpicker('open');
+    host.fontpicker('setFont', 'font-weight:normal;font-size:30px');
+    assert.equal(target.style.fontWeight, 'normal');
+    assert.equal(target.style.fontSize, '30px');
+    assert.equal(target.style.color, 'red');
+    target.style.padding = '4px';
+    host.fontpicker('close', true);
+    assert.equal(target.style.fontWeight, '700');
+    assert.equal(target.style.getPropertyPriority('font-weight'), 'important');
+    assert.equal(target.style.fontSize, '');
+    assert.equal(target.style.padding, '4px');
+    host.fontpicker('open');
+    host.fontpicker('setFont', 'font-family:Georgia;font-size:28px');
+    host.fontpicker('close');
+    assert.equal(target.style.fontFamily, 'Georgia');
+    assert.equal(target.style.fontSize, '28px');
+    host.fontpicker('open');
+    host.fontpicker('setFont', 'font-size:12px');
+    host.fontpicker('destroy');
+    assert.equal(target.style.fontSize, '28px');
+    assert.equal(target.style.fontFamily, 'Georgia');
+});
+
+QUnit.test('OpenType controls respect family metadata and preserve existing feature values', assert => {
+    const host = document.createElement('div');
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {
+        font: 'font-family:Typeset;font-feature-settings:"salt" 2',
+        families: [{name: 'Typeset', features: [{tag: 'tnum', label: 'Tabular figures'}, {tag: 'liga'}]}, {name: 'Other'}]
+    });
+    const [figures, ligatures] = picker.dialog.querySelectorAll('.ui-fontpicker-font-feature');
+    assert.equal(figures.parentElement.textContent.startsWith('Tabular figures'), true);
+    figures.value = '1';
+    fire(figures, 'change');
+    ligatures.value = '0';
+    fire(ligatures, 'change');
+    assert.ok(picker.getFont().includes('"salt" 2'));
+    assert.ok(picker.getFont().includes('"tnum"'));
+    assert.ok(picker.getFont().includes('"liga" 0'));
+    figures.value = '';
+    fire(figures, 'change');
+    assert.notOk(picker.getFont().includes('"tnum"'));
+    chooseFamily(picker, 'Other');
+    assert.ok(picker.dialog.querySelector('.ui-fontpicker-features-container').hidden);
+    assert.notOk(picker.getFont().includes('font-feature-settings'));
+    picker.destroy();
+});
+
+QUnit.test('installed-font browsing is user-initiated and falls back when access is denied', async assert => {
+    const original = Object.getOwnPropertyDescriptor(window, 'queryLocalFonts');
+    let requests = 0;
+    Object.defineProperty(window, 'queryLocalFonts', {configurable: true, value() {
+        requests++;
+        assert.strictEqual(this, window);
+        return requests === 1 ? Promise.reject(new Error('Permission denied')) :
+            Promise.resolve([{family: 'Device Face'}, {family: 'Device Face'}, {family: 'Catalog Face'}]);
+    }});
+    const host = document.createElement('div');
+    document.querySelector('#qunit-fixture').append(host);
+    const picker = new FontPicker(host, {localFonts: true, families: [{name: 'Catalog Face'}]});
+    try {
+        assert.equal(requests, 0);
+        const browse = picker.dialog.querySelector('.ui-fontpicker-local-fonts');
+        browse.click();
+        await Promise.resolve();
+        assert.equal(picker.localFontStatus, 'local-unavailable');
+        chooseFamily(picker, 'Catalog Face');
+        assert.equal(picker.selectedFamily().name, 'Catalog Face');
+        browse.click();
+        await Promise.resolve();
+        await Promise.resolve();
+        assert.equal(requests, 2);
+        assert.equal(picker.dialog.querySelector('.ui-fontpicker-family-collection').value, 'installed');
+        const combo = chooseFamily(picker, 'Device Face');
+        assert.equal(combo.value, 'Device Face');
+        assert.equal(picker.selectedFamily().name, 'Device Face');
+        assert.equal(picker.localFamilies.length, 1);
+    } finally {
+        picker.destroy();
+        if (original) Object.defineProperty(window, 'queryLocalFonts', original);
+        else delete window.queryLocalFonts;
+    }
 });

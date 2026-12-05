@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## Unreleased
 
+- Added a keyboard-accessible family combobox, catalog metadata filters, favorites, and named collections.
+- Added live preview on target text with rollback on cancel, and OpenType controls driven by family metadata.
+- Added opt-in installed-font browsing through the browser's Local Font Access API.
+
 - Added searchable font families, recent families, and configurable typography presets.
 - Added caller-supplied web fonts, family-specific styles, and variable font axis controls.
 - Added editable preview text and a CSS editor that preserves explicit reset values and unitless line height.

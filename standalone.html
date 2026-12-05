@@ -11,14 +11,19 @@
 <body>
     <h1>Fontpicker</h1>
     <p><label>Font CSS <input id="font" value="font-family:Georgia;font-size:21px"></label></p>
-    <p id="sample">The quick brown fox jumps over the lazy dog.</p>
+    <p id="sample" style="font-family: Georgia; font-size: 21px">The quick brown fox jumps over the lazy dog.</p>
     <div id="inline"></div>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             new FontPicker('#font', {
                 showOn: 'button',
                 showNoneButton: true,
-                altField: '#sample',
+                previewTarget: '#sample',
+                localFonts: true,
+                collections: [
+                    {name: 'Editorial', families: ['Georgia', 'Palatino Linotype', 'Times New Roman']},
+                    {name: 'Code', families: ['Courier New', 'Lucida Console']}
+                ],
                 presets: [
                     {name: 'Headline', css: 'font-family: Georgia, serif; font-size: 32px; font-weight: bold'},
                     {name: 'Body text', css: 'font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5'}

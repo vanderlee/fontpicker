@@ -79,6 +79,36 @@ new FontPicker('#font', {
 
 By default the built-in part presets include `axes` and `css`. Include those names explicitly when using a custom `parts` list. The axes part appears only for families with axis metadata.
 
+## Catalog and target preview
+
+The family field is a combobox. Type to filter the results, use Up and Down to navigate, and press Enter to choose the highlighted family. Enter also accepts a custom CSS family name or stack that you type. Escape dismisses the list. In a popup, a second Escape cancels the edit by default. From the host field, Alt+Down opens the popup and moves focus to the family field.
+
+Give catalog entries a `category` and a `scripts` array to enable category and writing-system filters. A script filter uses the declared metadata for the selected family. A fallback face or an installed font with unknown coverage does not count as a match. The supplied category and script strings serve as filter labels.
+
+```js
+new FontPicker('#font', {
+  families: [
+    {
+      name: 'Editorial',
+      faces: ['Editorial', 'Georgia', 'serif'],
+      category: 'Serif',
+      scripts: ['Latin', 'Greek'],
+      features: [{ tag: 'tnum', label: 'Tabular numbers' }, { tag: 'ss01', label: 'Stylistic set 1' }]
+    }
+  ],
+  collections: [{ name: 'Brand fonts', families: ['Editorial'] }],
+  favorites: ['Editorial'],
+  favoritesKey: 'example-font-favorites',
+  previewTarget: '#article',
+  localFonts: true
+});
+```
+
+- **Collections and favorites.** Collections refer to catalog entries by name. Users can toggle the selected catalog family's favorite status and filter by favorites. Favorites are per instance by default. Set an application-specific `favoritesKey` to persist them in the current site's local storage.
+- **OpenType features.** The controls use the selected family's `features` metadata and write `font-feature-settings`. Default clears that tag's explicit setting. On and Off write explicit values. Include `features` in a custom `parts` list to show the panel.
+- **Target preview.** Pass an element, selector, or collection to `previewTarget` to preview edits on the actual text. Save keeps the edits, and Cancel restores the target's previous inline font declarations. Destroying a picker with an open popup also rolls back the preview. The target option takes precedence when an element also appears in `altField`. For a selection managed by an editor, pass the element representing that selection.
+- **Installed fonts.** `localFonts: true` shows a **Browse installed fonts** button in browsers that expose the Local Font Access API. Permission is requested when the user uses that button. Imported family names stay in the picker instance. The configured catalog remains available if access is denied or unavailable.
+
 See [the standalone demo](standalone.html) and [the jQuery UI demo](index.html).
 
 Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.
