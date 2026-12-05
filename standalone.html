@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Standalone Fontpicker</title>
+    <link rel="stylesheet" href="jquery.fontpicker.css">
+    <script defer src="fontpicker.js"></script>
+    <script defer src="i18n/jquery.ui.fontpicker-nl.js"></script>
+</head>
+<body>
+    <h1>Fontpicker</h1>
+    <p><label>Font CSS <input id="font" value="font-family:Georgia;font-size:21px"></label></p>
+    <p id="sample">The quick brown fox jumps over the lazy dog.</p>
+    <div id="inline"></div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            new FontPicker('#font', {showOn: 'button', showNoneButton: true, altField: '#sample'});
+            new FontPicker('#inline', {regional: 'nl'});
+        });
+    </script>
+</body>
+</html>

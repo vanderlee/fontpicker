@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/) 
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+- Added standalone browser, CommonJS, and ES module entry points with optional jQuery and jQuery UI peers.
+- Added a text-color control and completed live preview, alternate-field updates, and popup commit and cancel behavior.
+- Fixed font copying, control synchronization, disabled state, and widget cleanup.
+
 ## 0.1.3 - 2016-10-31
 ### Fixed
 - Fixed `Font.copy()`.

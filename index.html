@@ -2,14 +2,9 @@
 <html>
     <head>
         <title>jQuery Fontpicker</title>
-		<!-- jQuery/jQueryUI (hosted) -->
-<!--		<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.7.1/jquery.js"></script>
-		<script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.8.16/jquery-ui.js"></script>
-		<link href="http://ajax.googleapis.com/ajax/libs/jqueryui/1.8.16/themes/ui-lightness/jquery-ui.css" rel="stylesheet" type="text/css"/>-->
-		<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.1.1/jquery.js"></script>
-		<script src="https://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/jquery-ui.js"></script>
-		<link href="http://ajax.googleapis.com/ajax/libs/jqueryui/1.12.1/themes/base/jquery-ui.css" rel="stylesheet" type="text/css"/>
-		<!--link href="aristo/Aristo.css" rel="stylesheet" type="text/css"/-->
+        <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+        <script src="https://code.jquery.com/ui/1.14.1/jquery-ui.min.js"></script>
+        <link rel="stylesheet" href="https://code.jquery.com/ui/1.14.1/themes/base/jquery-ui.css">
         <style>
 			body {
 				background:		#ecf0f1;
@@ -17,11 +12,13 @@
 				font-size:		62.5%;
 			}
         </style>
+		<script src="fontpicker.js"></script>
 		<script src="jquery.fontpicker.js"></script>
 		<link href="jquery.fontpicker.css" rel="stylesheet" type="text/css"/>
 		<script src="i18n/jquery.ui.fontpicker-nl.js"></script>
     </head>
     <body>
+        <p><a href="standalone.html">Standalone demo</a></p>
 		<button id="fp-button-disable">Disable</button><button id="fp-button-enable">Enable</button>
 
 		<hr/>
@@ -35,7 +32,9 @@
 			letter-spacing: 2px;
 			font-style: italic;"/>
         <script>
-           	$(function() {
+                $(function() {
+                $('#fp-button-disable').on('click', () => $('#fp-basic').fontpicker('disable'));
+                $('#fp-button-enable').on('click', () => $('#fp-basic').fontpicker('enable'));
                 $('#fp-basic').fontpicker({
 					showNoneButton: true,
 					showOn: 'all'
@@ -48,7 +47,7 @@
 		Inline: <div id="fp-inline"></div>
 		<div id="fp-inline-alt">Quirky example of altField</div>
         <script>
-           	$(function() {
+                $(function() {
                 $('#fp-inline').fontpicker({
 					altField:		'#fp-inline-alt',
 					altOnChange:	true,
@@ -64,7 +63,7 @@
 
 		Popup content-div: <div id="fp-content" style="font-family: Verdana; font-size: 20px;">Text goes right here!</div>
         <script>
-           	$(function() {
+                $(function() {
                 $('#fp-content').fontpicker({
 					parts: 'full'
 				});
