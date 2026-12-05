@@ -47,6 +47,12 @@
             'font-load-error': 'Some font faces could not be loaded.',
             'font-axes': 'Variable font axes',
             'preview-text': 'Preview text',
+            'preview-layout': 'Preview layout',
+            'preview-sample': 'Sample',
+            'preview-paragraph': 'Paragraph',
+            'preview-heading': 'Heading',
+            'preview-width': 'Preview width (px)',
+            'mixed': 'Mixed',
             'font-css': 'Font CSS',
             'apply-css': 'Apply CSS',
             'reset-font': 'Clear font styles',
@@ -151,6 +157,10 @@
         parts: '', // leave empty for automatic selection
         preview: null,
         previewTarget: null,
+        previewLayout: 'sample',
+        previewWidth: 320,
+        preserveCss: false,
+        selection: null,
         editablePreview: true,
         presets: [],
         recentLimit: 5,
@@ -196,6 +206,7 @@
 
         cancel:             null,
             close:              null,
+        commit: null,
         init: null,
             ok:                 null,
         open:               null,
@@ -230,6 +241,40 @@
             name + ':' + cssValue(css[name])).join(';');
     }
 
+    function withoutDeclarations(source, omitted) {
+        const tokens = /\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\\[\s\S]|[()[\]{};]/g;
+        let result = '';
+        let start = 0;
+        let depth = 0;
+        function keep(end) {
+            const declaration = source.slice(start, end);
+            const parts = /^((?:\s|\/\*[\s\S]*?\*\/)*)([\w-]+)\s*:/.exec(declaration);
+            result += parts && omitted.has(parts[2].toLowerCase()) ? parts[1] : declaration;
+            start = end;
+        }
+        for (const match of source.matchAll(tokens)) {
+            const [token] = match;
+            if ('([{'.includes(token)) depth++;
+            else if (')]}'.includes(token)) depth = Math.max(0, depth - 1);
+            else if (token === ';' && !depth) keep(match.index + token.length);
+        }
+        keep(source.length);
+        return result;
+    }
+
+    function declarationChanges(before, after) {
+        const changes = {};
+        for (const name of properties) {
+            if (after.mixed?.has(name)) continue;
+            const value = after.set ? cssValue(after.css[name]) || null : null;
+            const oldValue = before.set ? cssValue(before.css[name]) || null : null;
+            if (before.mixed?.has(name) || value !== oldValue || after.priorities[name] !== before.priorities[name]) {
+                changes[name] = value;
+            }
+        }
+        return changes;
+    }
+
     class Font {
         constructor(style, document = globalThis.document) {
             this.document = document;
@@ -260,8 +305,11 @@
                 }
             }
             this.css = {};
+            this.priorities = {};
             for (const name of properties) {
                 let value = element.style.getPropertyValue(name);
+                const priority = element.style.getPropertyPriority(name);
+                if (priority) this.priorities[name] = priority;
                 if (!value) continue;
                 if (name === 'color' && /^[a-z]+$/i.test(value) &&
                     value.toLowerCase() !== 'currentcolor' && !cssWideKeywords.has(value)) {
@@ -278,17 +326,25 @@
         }
 
         equals(font) {
-            return Boolean(font && this.set === font.set && this.getCss() === font.getCss());
+            return Boolean(font && this.set === font.set && this.getCss() === font.getCss() &&
+                properties.every(name => Boolean(this.mixed?.has(name)) === Boolean(font.mixed?.has(name))));
         }
 
         getCss() {
-            return serialize(this.css);
+            return this.authored ?? serialize(this.css);
         }
 
         copy() {
             const copy = Object.create(Font.prototype);
             copy.document = this.document;
             copy.set = this.set;
+            copy.priorities = {...this.priorities};
+            if (this.mixed) copy.mixed = new Set(this.mixed);
+            if (this.authored !== undefined) {
+                copy.authored = this.authored;
+                copy.source = this.source;
+                copy.edits = new Map(this.edits);
+            }
             copy.css = Object.fromEntries(Object.entries(this.css).map(([name, value]) =>
                 [name, Array.isArray(value) ? value.slice() : value]));
             return copy;
@@ -296,6 +352,37 @@
     }
 
     FontPicker.Font = Font;
+
+    function editAuthored(font, edits, document) {
+        const patches = new Map(font.edits);
+        for (const [name, value] of Object.entries(edits)) {
+            if (!value || cssValue(value) !== cssValue(font.css[name])) patches.set(name, value);
+        }
+        const removed = new Set([...patches].filter(([, value]) => !value).map(([name]) => name));
+        const source = withoutDeclarations(font.source, removed);
+        const original = document.createElement('span').style;
+        original.cssText = font.source;
+        const remaining = document.createElement('span').style;
+        remaining.cssText = source;
+        const overrides = [];
+        for (let [name, value] of patches) {
+            const fontShorthand = name.startsWith('font-') && name !== 'font-feature-settings' &&
+                name !== 'font-variation-settings';
+            const priority = original.getPropertyPriority(name) ||
+                (fontShorthand && original.getPropertyPriority('font'));
+            if (!value && (remaining.getPropertyValue(name) ||
+                (fontShorthand && remaining.getPropertyValue('font')))) value = 'unset';
+            if (value) overrides.push(name + ':' + cssValue(value) + (priority ? ' !important' : ''));
+        }
+        const separator = source.trim() && !source.trimEnd().endsWith(';') ? ';' : '';
+        const css = overrides.length ? source + separator + overrides.join(';') : source;
+        const result = new Font(css, document);
+        result.authored = css;
+        result.source = font.source;
+        result.edits = patches;
+        result.set = Boolean(css.trim());
+        return result;
+    }
 
     function create(parent, tag, className, text) {
         const element = parent.ownerDocument.createElement(tag);
@@ -399,8 +486,8 @@
         this.inline = this.options.inline ?? (!this.input && !element.textContent.trim());
         this.originalDisabled = element.getAttribute('disabled');
         this.options.disabled = Boolean(this.options.disabled || element.matches(':disabled'));
-        this.font = this.parseFont(this.options.css ?? this.options.font ??
-            (this.input ? element.value : this.inline ? '' : element));
+        this.font = this.options.selection?.length ? this.readSelection() :
+            this.parseFont(this.options.css ?? this.options.font ?? (this.input ? element.value : this.inline ? '' : element));
         this.inputValue = this.input ? element.value : null;
         this.opened = false;
         this.recentFamilies = [];
@@ -453,6 +540,19 @@
 
         updatePreview(previous) {
             const css = this.font.set ? this.font.css : {};
+            if (this.options.selection?.length) {
+                const before = this.opened && !this.inline ? this.committed : previous;
+                const changes = declarationChanges(before, this.font);
+                if (this.opened && !this.inline) {
+                    for (const [element, restore] of this.previewStyles) {
+                        restore();
+                        this.applySelectionPreview(element, changes);
+                    }
+                } else {
+                    for (const element of this.previewTargets()) this.applySelectionPreview(element, changes);
+                }
+                return;
+            }
             if (this.opened && !this.inline) {
                 for (const [element, restore] of this.previewStyles) {
                     restore();
@@ -460,6 +560,12 @@
                 }
             } else {
                 for (const element of this.previewTargets()) applyPreview(element, previous.set ? previous.css : {}, css);
+            }
+        },
+
+        applySelectionPreview(element, changes) {
+            for (const [name, value] of Object.entries(changes)) {
+                element.style.setProperty(name, value || '', element.style.getPropertyPriority(name));
             }
         },
 
@@ -525,9 +631,36 @@
         },
 
         parseFont(css) {
-            const font = css instanceof Font ? css.copy() : new Font(css, this.document);
-            font.set = css instanceof Font ? css.set : Boolean(font.getCss());
+            const source = this.options.preserveCss && css?.nodeType === 1 ? css.getAttribute('style') || '' : css;
+            const font = source instanceof Font ? source.copy() : new Font(source, this.document);
+            if (this.options.preserveCss && typeof source === 'string') {
+                font.authored = source;
+                font.source = source;
+                font.edits = new Map();
+            }
+            font.set = source instanceof Font ? source.set : Boolean(font.getCss().trim());
             return font;
+        },
+
+        readSelection() {
+            const selected = this.options.selection.map(css => new Font(css, this.document));
+            const common = new Font('', this.document);
+            common.mixed = new Set();
+            for (const name of properties) {
+                const value = selected[0].css[name];
+                if (selected.some(font => cssValue(font.css[name]) !== cssValue(value))) common.mixed.add(name);
+                else if (value) common.css[name] = value;
+            }
+            common.set = Boolean(common.getCss());
+            return common;
+        },
+
+        commitChanges(before, event) {
+            const changes = declarationChanges(before, this.font);
+            if (Object.keys(changes).length || before.getCss() !== this.font.getCss()) {
+                this.emit('commit', event, {changes, previousStyle: before.set ? before.getCss() : '',
+                    priorities: {...this.font.priorities}});
+            }
         },
 
         getFont() {
@@ -582,6 +715,20 @@
                 return this;
             }
             this.options[name] = value;
+            if (name === 'preserveCss' && !this.options.selection?.length) {
+                this.font = this.parseFont(this.getFont());
+            }
+            if (name === 'selection') {
+                this.font = value?.length ? this.readSelection() :
+                    this.parseFont(this.input ? this.element.value : this.inline ? '' : this.element);
+                if (this.opened && !this.inline) {
+                    this.restorePreview();
+                    this.capturePreview();
+                    this.committed = this.font.copy();
+                    this.hostValue = this.input ? this.element.value : this.element.getAttribute('style');
+                }
+                this.updateWebFont();
+            }
             if (name === 'favorites' || name === 'favoritesKey') this.favorites = this.readFavorites();
             if (name === 'localFonts' && !value) {
                 this.localFamilies = [];
@@ -594,6 +741,8 @@
                 if (!this.font.equals(this.committed)) this.updatePreview(this.committed);
             }
             if (name === 'preview') this.previewText = undefined;
+            if (name === 'previewLayout') this.previewLayout = undefined;
+            if (name === 'previewWidth') this.previewWidth = undefined;
             if (name === 'recentLimit') {
                 this.recentFamilies = this.recentFamilies.slice(0, Math.max(0, value));
             }
@@ -630,9 +779,9 @@
             }
         },
 
-        emit(name, event) {
+        emit(name, event, extra) {
             const css = this.font.set ? this.font.copy().css : {};
-            const detail = {style: this.getFont(), css, fontPicker: this};
+            const detail = {style: this.getFont(), css, fontPicker: this, ...extra};
             if (this.adapter.trigger) return this.adapter.trigger(name, event, detail);
             const notification = new this.document.defaultView.CustomEvent('fontpicker' + name, {
                 bubbles: true, detail
@@ -670,23 +819,39 @@
             this.repaint(event?.target);
             this.emit('select', event);
             this.emit('stop', event);
+            if (this.inline || !this.opened) this.commitChanges(previous, event);
         },
 
         writeHost(notify) {
+            if (this.options.selection?.length) return;
             if (this.input && this.element.value !== this.getFont()) {
                 this.element.value = this.getFont();
                 this.inputValue = this.element.value;
                 if (notify) this.element.dispatchEvent(new this.document.defaultView.Event('change', {bubbles: true}));
             } else if (!this.input && !this.inline && !this.previewTargets().includes(this.element)) {
-                applyFont(this.element, this.font.set ? this.font.css : {});
+                if (this.font.authored !== undefined) {
+                    if (this.font.authored) this.element.setAttribute('style', this.font.authored);
+                    else this.element.removeAttribute('style');
+                } else {
+                    applyFont(this.element, this.font.set ? this.font.css : {});
+                }
             }
         },
 
         changeCss(css, event) {
+            if (this.font.authored !== undefined) {
+                this.change(editAuthored(this.font, css, this.document), event);
+                return;
+            }
             const font = this.font.copy();
             for (const [name, value] of Object.entries(css)) {
-                if (value) font.css[name] = value;
-                else delete font.css[name];
+                if (value) {
+                    font.css[name] = value;
+                } else {
+                    delete font.css[name];
+                    delete font.priorities[name];
+                }
+                font.mixed?.delete(name);
             }
             font.set = Boolean(font.getCss());
             this.change(font, event);
@@ -752,7 +917,7 @@
                 }
             }, {signal});
             this.element.addEventListener('input', event => {
-                if (this.input && !this.options.disabled) {
+                if (this.input && !this.options.disabled && !this.options.selection?.length) {
                     this.inputValue = this.element.value;
                     this.change(this.parseFont(this.inputValue), event, false);
                 }
@@ -767,7 +932,7 @@
 
         open(event) {
             if (this.opened || this.options.disabled || this.restoringFocus || this.destroyed) return this;
-            if (this.input && this.element.value !== this.inputValue) {
+            if (this.input && !this.options.selection?.length && this.element.value !== this.inputValue) {
                 this.inputValue = this.element.value;
                 this.font = this.parseFont(this.inputValue);
             }
@@ -815,6 +980,7 @@
                 this.previewStyles.clear();
             }
             this.updateAlt(true);
+            if (!cancel) this.commitChanges(this.committed, event);
             this.emit(cancel ? 'cancel' : 'ok', event);
             this.emit('close', event);
             return this;
@@ -919,6 +1085,28 @@
 
         repaint(active) {
             for (const view of this.views || []) view.repaint?.(active);
+            if (!this.dialog || (!this.font.mixed && !this.options.selection?.length)) return;
+            const groups = [
+                ['font-family', '.ui-fontpicker-family-search'],
+                ['font-size', '.ui-fontpicker-size-text, .ui-fontpicker-size-select'],
+                ['font-weight font-style font-stretch', '.ui-fontpicker-style-text, .ui-fontpicker-style-select'],
+                ...Object.entries(settingNames).map(([name, property]) =>
+                    [property, '.ui-fontpicker-setting-' + name])
+            ];
+            for (const [names, selector] of groups) {
+                const mixed = names.split(' ').some(name => this.font.mixed?.has(name));
+                for (const control of this.dialog.querySelectorAll(selector)) {
+                    if (control.type === 'checkbox') {
+                        control.indeterminate = mixed;
+                    } else if (control.tagName === 'SELECT') {
+                        if (mixed && control !== active) control.selectedIndex = -1;
+                    } else {
+                        if (!control.dataset.placeholder) control.dataset.placeholder = control.placeholder || ' ';
+                        control.placeholder = mixed ? this.translate('mixed') : control.dataset.placeholder.trimStart();
+                        if (mixed && control !== active) control.value = '';
+                    }
+                }
+            }
         },
 
         bindPopup() {
@@ -1114,24 +1302,86 @@
                 setStatus();
             }
 
-            function markActive(index, scroll = false) {
-                if (active >= 0) list.children[active]?.classList.remove('ui-fontpicker-active');
-                active = index;
-                const option = list.children[index];
+            const rowHeight = 28;
+            const visibleRows = 6;
+            const overscan = 3;
+            let firstRendered = -1;
+            let selected;
+            let loadedFaces;
+
+            function renderResults(force = false) {
+                const virtual = results.length > 100;
+                const first = virtual ? Math.max(0, Math.floor(list.scrollTop / rowHeight) - overscan) : 0;
+                if (!force && first === firstRendered) return;
+                firstRendered = first;
+                const viewportRows = Math.max(visibleRows, Math.ceil(list.clientHeight / rowHeight));
+                const last = virtual ? Math.min(results.length, first + viewportRows + overscan * 2) : results.length;
+                const scrollTop = list.scrollTop;
+                list.replaceChildren();
+                function spacer(height) {
+                    if (!height) return;
+                    const space = create(list, 'li', 'ui-fontpicker-list-space');
+                    space.setAttribute('role', 'presentation');
+                    space.setAttribute('aria-hidden', 'true');
+                    space.style.height = height + 'px';
+                }
+                spacer(first * rowHeight);
+                for (let index = first; index < last; index++) {
+                    const family = results[index];
+                    const option = create(list, 'li', '', family.name || picker.translate('default-family'));
+                    option.id = list.id + '-' + index;
+                    option.dataset.index = index;
+                    option.setAttribute('role', 'option');
+                    option.setAttribute('aria-setsize', results.length);
+                    option.setAttribute('aria-posinset', index + 1);
+                    option.setAttribute('aria-selected', String(family === selected ||
+                        (!family.name && !picker.font.css['font-family'])));
+                    if (virtual) option.style.height = rowHeight + 'px';
+                    const faces = familyFaces(family);
+                    if (family.name && (!family.webFonts?.length || loadedFaces.has(faces[0].toLowerCase()))) {
+                        option.style.fontFamily = cssValue(faces);
+                    }
+                }
+                spacer((results.length - last) * rowHeight);
+                list.scrollTop = scrollTop;
+                reflectActive();
+            }
+
+            function activeOption() {
+                return picker.document.getElementById(list.id + '-' + active);
+            }
+
+            function reflectActive() {
+                const option = activeOption();
                 if (option) {
                     option.classList.add('ui-fontpicker-active');
                     input.setAttribute('aria-activedescendant', option.id);
-                    if (scroll) option.scrollIntoView({block: 'nearest'});
                 } else {
                     input.removeAttribute('aria-activedescendant');
                 }
+            }
+
+            function markActive(index, scroll = false) {
+                activeOption()?.classList.remove('ui-fontpicker-active');
+                active = index;
+                if (scroll && results.length > 100) {
+                    const top = index * rowHeight;
+                    if (top < list.scrollTop) list.scrollTop = top;
+                    else if (top + rowHeight > list.scrollTop + list.clientHeight) {
+                        list.scrollTop = top + rowHeight - list.clientHeight;
+                    }
+                    renderResults();
+                } else if (scroll) {
+                    activeOption()?.scrollIntoView({block: 'nearest'});
+                }
+                reflectActive();
             }
 
             function showResults() {
                 const previous = results[active]?.name;
                 const group = collectionGroups[collection.value];
                 const search = query.trim().toLowerCase();
-                const selected = picker.selectedFamily();
+                selected = picker.selectedFamily();
                 const installed = picker.localFamilies.filter(family => !configured.has(family.name.toLowerCase()));
                 const effectiveCatalog = collection.value === 'installed' ? installed : [...families, ...installed];
                 results = effectiveCatalog.filter(family => {
@@ -1145,25 +1395,12 @@
                 if (nullable && !search && !category?.value && !script?.value && !collection.value) {
                     results.unshift({name: ''});
                 }
-                const scrollTop = list.scrollTop;
-                list.replaceChildren();
-                const loadedFaces = new Set(Array.from(picker.document.fonts || [])
+                loadedFaces = new Set(Array.from(picker.document.fonts || [])
                     .filter(face => face.status === 'loaded').map(face => firstFace(face.family).toLowerCase()));
-                for (const [index, family] of results.entries()) {
-                    const option = create(list, 'li', '', family.name || picker.translate('default-family'));
-                    option.id = list.id + '-' + index;
-                    option.setAttribute('role', 'option');
-                    option.setAttribute('aria-selected', String(family === selected ||
-                        (!family.name && !picker.font.css['font-family'])));
-                    const faces = familyFaces(family);
-                    if (family.name && (!family.webFonts?.length || loadedFaces.has(faces[0].toLowerCase()))) {
-                        option.style.fontFamily = cssValue(faces);
-                    }
-                }
-                active = -1;
-                markActive(results.findIndex(family => family.name === previous));
+                active = results.findIndex(family => family.name === previous);
                 list.hidden = false;
-                list.scrollTop = scrollTop;
+                list.classList.toggle('ui-fontpicker-virtual-list', results.length > 100);
+                renderResults(true);
                 input.setAttribute('aria-expanded', 'true');
                 setStatus();
             }
@@ -1196,6 +1433,7 @@
             input.addEventListener('input', () => {
                 editing = true;
                 query = input.value;
+                list.scrollTop = 0;
                 showResults();
                 markActive(-1);
             });
@@ -1209,6 +1447,12 @@
                             active < 0 ? results.length - 1 : Math.max(active - 1, 0);
                         markActive(next, true);
                     }
+                } else if (event.key === 'PageDown' || event.key === 'PageUp') {
+                    if (list.hidden) showResults();
+                    if (results.length) {
+                        const step = event.key === 'PageDown' ? visibleRows : -visibleRows;
+                        markActive(Math.max(0, Math.min(results.length - 1, active + step)), true);
+                    }
                 } else if (event.key === 'Escape' && !list.hidden) {
                     hideResults();
                 } else if (event.key === 'Enter' && !list.hidden) {
@@ -1221,13 +1465,19 @@
                 }
                 event.preventDefault();
             });
+            list.addEventListener('scroll', () => {
+                if (!list.hidden && results.length > 100) {
+                    renderResults();
+                    if (!activeOption()) active = -1;
+                }
+            });
             list.addEventListener('mousedown', event => {
                 if (event.button === 0) event.preventDefault();
             });
             list.addEventListener('click', event => {
                 const option = event.target.closest('[role=option]');
                 if (option && !picker.options.disabled) {
-                    const result = results[Array.prototype.indexOf.call(list.children, option)];
+                    const result = results[Number(option.dataset.index)];
                     choose(result.name, event, result);
                 }
             });
@@ -1450,9 +1700,28 @@
 
         preview: function (picker, parent) {
             const text = () => picker.previewText ?? picker.options.preview ?? picker.translate('preview');
+            const controls = create(parent, 'div', 'ui-fontpicker-preview-controls');
+            const layoutLabel = create(controls, 'label', '', picker.translate('preview-layout'));
+            const layout = create(layoutLabel, 'select', 'ui-fontpicker-preview-layout');
+            for (const name of ['sample', 'paragraph', 'heading']) {
+                create(layout, 'option', '', picker.translate('preview-' + name)).value = name;
+            }
+            layout.value = picker.previewLayout || picker.options.previewLayout;
+            if (!layout.value) layout.value = 'sample';
+            const widthLabel = create(controls, 'label', '', picker.translate('preview-width'));
+            const width = create(widthLabel, 'input', 'ui-fontpicker-preview-width');
+            width.type = 'number';
+            width.min = 80;
+            width.max = 1600;
+            const configuredWidth = Math.max(80, Math.min(1600, Number(picker.options.previewWidth) || 320));
+            width.value = picker.previewWidth ?? configuredWidth;
+
+            const outer = create(parent, 'div', 'ui-fontpicker-preview-outer');
+            const sample = create(outer, 'div', 'ui-fontpicker-preview-text', text());
             if (picker.options.editablePreview) {
                 const label = create(parent, 'label', '', picker.translate('preview-text'));
                 const editor = create(label, 'textarea', 'ui-fontpicker-preview-input');
+                parent.insertBefore(label, outer);
                 editor.rows = 2;
                 editor.value = text();
                 editor.addEventListener('input', () => {
@@ -1460,8 +1729,25 @@
                     sample.textContent = editor.value;
                 });
             }
-            const outer = create(parent, 'div', 'ui-fontpicker-preview-outer');
-            const sample = create(outer, 'div', 'ui-fontpicker-preview-text', text());
+
+            function updateLayout() {
+                outer.dataset.layout = layout.value;
+                widthLabel.hidden = layout.value === 'sample';
+                outer.style.setProperty('--fontpicker-preview-width', width.value + 'px');
+            }
+
+            layout.addEventListener('change', () => {
+                picker.previewLayout = layout.value;
+                updateLayout();
+            });
+            width.addEventListener('change', () => {
+                if (!width.value || !width.validity.valid) {
+                    width.value = picker.previewWidth ?? configuredWidth;
+                }
+                picker.previewWidth = Number(width.value);
+                updateLayout();
+            });
+            updateLayout();
             return {repaint() {
                 applyFont(sample, picker.font.set ? picker.font.css : {});
             }};
@@ -1491,7 +1777,10 @@
             status.setAttribute('role', 'status');
             button(details, 'ui-fontpicker-css-apply', picker.translate('apply-css'), event => {
                 const font = picker.parseFont(editor.value);
-                if (!font.set && (editor.value.trim() || !nullable)) {
+                const raw = picker.document.createElement('span').style;
+                if (font.authored !== undefined) raw.cssText = editor.value;
+                const valid = font.authored === undefined ? font.set : raw.length > 0;
+                if (!valid && (editor.value.trim() || !nullable)) {
                     status.textContent = picker.translate('invalid-css');
                     return;
                 }
@@ -1501,8 +1790,10 @@
             });
             if (nullable) {
                 button(details, 'ui-fontpicker-css-reset', picker.translate('reset-font'), event => {
-                    picker.change(picker.parseFont(''), event);
-                    editor.value = '';
+                    const raw = picker.font.authored;
+                    const css = raw === undefined ? '' : withoutDeclarations(raw, new Set([...previewProperties, 'font', 'text-decoration']));
+                    picker.change(picker.parseFont(css), event);
+                    editor.value = picker.getFont();
                     status.textContent = '';
                 });
             }

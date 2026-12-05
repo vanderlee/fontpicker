@@ -54,5 +54,11 @@
     "jquery-ui": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  },
+  "scripts": {
+    "test:browser": "playwright test"
   }
 }
