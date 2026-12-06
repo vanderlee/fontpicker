@@ -15,7 +15,7 @@
     'use strict';
 
     if (!core) throw new Error('Load Picker Core before FontPicker');
-    const {PickerDialog, dispatchPickerEvent} = core;
+    const {PickerDialog, dispatchPickerEvent, createJQueryPickerAdapter} = core;
 
     FontPicker.regional = {
         '': {
@@ -491,11 +491,26 @@
             prefix: 'fontpicker',
             inline: this.inline,
             resolve: value => value === this.document.defaultView ? value : this.elements(value)[0],
-            adapter: {
+            adapter: adapter.dialog || {
                 remove: adapter.remove,
                 buttons: adapter.decorate,
                 position: (panel, position) => adapter.position?.(panel, this.options.position, position.of),
                 effect: (panel, show) => show && adapter.effect?.(panel, this.options)
+            },
+            parts: {
+                owner: this,
+                presets: FontPicker.partslists,
+                registry: FontPicker.parts,
+                grid: true,
+                disableControls: 'input, select, button, textarea',
+                before: names => {
+                    if (names.includes('header')) this.shell.header({
+                        nativeButton: true, closeLabel: this.translate('cancel'), drag: this.adapter.draggable
+                    });
+                },
+                after: names => {
+                    if (!this.inline && names.includes('footer')) this.renderFooter();
+                }
             },
             popup: {
                 anchor: () => this.trigger || this.element,
@@ -520,7 +535,8 @@
                 triggerFocus: () => this.dialog?.querySelector('[role=combobox]'),
                 hostInput: event => this.handleHostInput(event),
                 prepare: () => { if (!this.inline) this.prepareEdit(); },
-                render: panel => this.render(panel),
+                render: panel => this.decoratePanel(panel),
+                repaint: active => this.repaintMixedValues(active),
                 finish: (cancel, outside, event) => this.finishEdit(cancel, event),
                 emit: (name, event) => this.emit(name, event)
             }
@@ -800,15 +816,7 @@
         },
 
         syncDisabled() {
-            const disabled = Boolean(this.options.disabled);
-            if ('disabled' in this.element) this.element.disabled = disabled;
-            if (this.trigger) this.trigger.disabled = disabled;
-            if (this.dialog) {
-                this.dialog.classList.toggle('ui-fontpicker-disabled', disabled);
-                for (const control of this.dialog.querySelectorAll('input, select, button, textarea')) {
-                    control.disabled = disabled;
-                }
-            }
+            this.shell.setDisabled(Boolean(this.options.disabled));
         },
 
         emit(name, event, extra) {
@@ -957,34 +965,11 @@
             else this.element.setAttribute('disabled', this.originalDisabled);
         },
 
-        render(panel) {
+        decoratePanel(panel) {
             if (!this.inline) panel.classList.add('ui-fontpicker-popup');
             if (!this.inline || this.options.inlineFrame) panel.classList.add('ui-fontpicker-frame');
-            this.views = [];
-            const list = this.options.parts;
-            const parts = Array.isArray(list) ? list : FontPicker.partslists[list] ||
-                FontPicker.partslists[this.inline ? 'inline' : 'popup'];
-            if (parts.includes('header')) this.shell.header({
-                nativeButton: true, closeLabel: this.translate('cancel'), drag: this.adapter.draggable
-            });
-            const grid = create(this.dialog, 'div', 'ui-fontpicker-grid');
-            for (const name of parts) {
-                const Part = FontPicker.parts[name];
-                if (!Part) continue;
-                const cell = create(grid, 'div', 'ui-fontpicker-' + name + '-container');
-                const position = this.options.layout[name];
-                if (position) {
-                    cell.style.gridColumn = (position[0] + 1) + ' / span ' + position[2];
-                    cell.style.gridRow = (position[1] + 1) + ' / span ' + position[3];
-                }
-                const part = new Part(this, cell);
-                part.init?.();
-                this.views.push(part);
-            }
-            if (parts.includes('footer') && !this.inline) this.renderFooter();
-            this.adapter.decorate?.(this.dialog);
+            this.adapter.decorate?.(panel);
             this.repaint();
-            this.syncDisabled();
         },
 
         renderFooter() {
@@ -995,7 +980,10 @@
         },
 
         repaint(active) {
-            for (const view of this.views || []) view.repaint?.(active);
+            this.shell.repaintParts(active);
+        },
+
+        repaintMixedValues(active) {
             if (!this.dialog || (!this.font.mixed && !this.options.selection?.length)) return;
             const groups = [
                 ['font-family', '.ui-fontpicker-family-search'],
@@ -1665,6 +1653,8 @@
             }};
         }
     };
+
+    FontPicker._createJQueryPickerAdapter = createJQueryPickerAdapter;
 
     return FontPicker;
 }));
