@@ -15,7 +15,7 @@
     'use strict';
 
     if (!core) throw new Error('Load Picker Core before FontPicker');
-    const {PickerDialog, dispatchPickerEvent, createJQueryPickerAdapter} = core;
+    const {PickerDialog, dispatchPickerEvent, createJQueryPickerAdapter, resolvePickerTargets, createAlternateOutput} = core;
 
     FontPicker.regional = {
         '': {
@@ -486,11 +486,15 @@
         this.localFamilies = [];
         this.favorites = this.readFavorites();
         this.previewStyles = new Map();
+        this.altOutput = createAlternateOutput(this.document, this.options, {
+            select: selector => this.adapter.select?.(selector),
+            write: targets => this.writeAltFields(targets)
+        });
         this.updateWebFont();
         this.shell = new PickerDialog(element, this.options, {
             prefix: 'fontpicker',
             inline: this.inline,
-            resolve: value => value === this.document.defaultView ? value : this.elements(value)[0],
+            resolve: value => this.elements(value)[0],
             adapter: adapter.dialog || {
                 remove: adapter.remove,
                 buttons: adapter.decorate,
@@ -532,7 +536,7 @@
             },
             hooks: {
                 label: key => this.translate(key),
-                targets: () => this.targets(),
+                targets: this.altOutput.targets,
                 keyboardTrigger: event => this.isOpenShortcut(event),
                 triggerFocus: () => this.dialog?.querySelector('[role=combobox]'),
                 hostInput: event => this.handleHostInput(event),
@@ -547,7 +551,7 @@
         if (this.inline) this.shell.open(true);
         else this.bindTriggers();
         this.syncDisabled();
-        this.updateAlt();
+        this.altOutput.preview();
         this.emit('init');
         if (this.options.autoOpen) this.open();
     }
@@ -565,14 +569,7 @@
         },
 
         elements(value) {
-            if (!value) return [];
-            if (typeof value === 'string') return this.adapter.select?.(value) ??
-                Array.from(this.document.querySelectorAll(value));
-            return value.nodeType ? [value] : Array.from(value);
-        },
-
-        targets() {
-            return this.elements(this.options.altField);
+            return resolvePickerTargets(this.document, value, selector => this.adapter.select?.(selector));
         },
 
         previewTargets() {
@@ -801,7 +798,7 @@
                 this.bindTriggers();
             }
             if (this.dialog) this.shell.refresh();
-            if (name === 'altField' || name === 'altOnChange') this.updateAlt();
+            if (name === 'altField' || name === 'altOnChange') this.altOutput.preview();
             return this;
         },
 
@@ -829,10 +826,9 @@
             this.options[name]?.call(this.element, notification, detail);
         },
 
-        updateAlt(force = false) {
-            if (!force && !this.options.altOnChange) return;
+        writeAltFields(targets) {
             const previewTargets = new Set(this.previewTargets());
-            for (const target of this.targets()) {
+            for (const target of targets) {
                 if (previewTargets.has(target)) continue;
                 if (target.matches('input, textarea')) target.value = this.getFont();
                 else applyFont(target, this.font.set ? this.font.css : {});
@@ -854,7 +850,8 @@
             this.options.font = this.getFont();
             this.updatePreview(previous);
             if (write) this.writeHost(true);
-            this.updateAlt(this.inline || !this.opened);
+            if (this.inline || !this.opened) this.altOutput.commit();
+            else this.altOutput.preview();
             this.repaint(event?.target);
             this.emit('select', event);
             this.emit('stop', event);
@@ -954,7 +951,7 @@
                 this.rememberFamily();
                 this.previewStyles.clear();
             }
-            this.updateAlt(true);
+            this.altOutput.commit();
             if (!cancel) this.commitChanges(this.committed, event);
         },
 

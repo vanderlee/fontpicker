@@ -38,6 +38,7 @@ QUnit.test('standalone popup edits, restores and commits font CSS', assert => {
     picker.dialog.querySelector('.ui-fontpicker-cancel').click();
     assert.equal(host.value, 'font-size: 18px');
     assert.equal(picker.getFont(), 'font-size:18px');
+    assert.equal(alt.value, 'font-size:18px', 'Cancel writes the restored font into deferred output');
 
     picker.open();
     picker.dialog.querySelector('.ui-fontpicker-special-none').click();
