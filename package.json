@@ -13,6 +13,7 @@
     "jquery",
     "fontpicker"
   ],
+  "dependencies": {"@vanderlee/picker-core": "0.1.0"},
   "license": "MIT",
   "module": "fontpicker.mjs",
   "style": "jquery.fontpicker.css",

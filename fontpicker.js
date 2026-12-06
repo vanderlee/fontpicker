@@ -4,15 +4,18 @@
  */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        module.exports = factory(require('@vanderlee/picker-core'));
     } else {
         const entry = Symbol.for('vanderlee-fontpicker');
-        root[entry] ??= factory();
+        root[entry] ??= factory(root.PickerCore);
         root.FontPicker = root[entry];
         if (typeof define === 'function' && define.amd) define([], () => root[entry]);
     }
-}(globalThis, function () {
+}(globalThis, function (core) {
     'use strict';
+
+    if (!core) throw new Error('Load Picker Core before FontPicker');
+    const {PickerDialog} = core;
 
     FontPicker.regional = {
         '': {
@@ -465,77 +468,6 @@
         return Promise.all(loads).then(results => results.every(Boolean));
     }
 
-    // BEGIN GENERATED PICKER CORE
-    // Source: vanderlee/picker-core @ 839f88a86c580c4d0dd2d52d10ecc5142c26e902
-    /*! Picker Core | Copyright (c) Martijn van der Lee | MIT */
-    function placePopup(dialog, options) {
-        const anchor = options.of;
-        if (!anchor) return;
-        const document = dialog.ownerDocument;
-        const window = document.defaultView;
-        const viewport = {left: 0, top: 0, width: window.innerWidth, height: window.innerHeight};
-        const target = anchor === window || anchor === document ? viewport : anchor.getBoundingClientRect();
-        const bounds = options.within?.getBoundingClientRect?.() || viewport;
-        const popup = dialog.getBoundingClientRect();
-        const ratios = {left: 0, top: 0, center: 0.5, right: 1, bottom: 1};
-
-        function alignment(value, axis, size) {
-            const words = (value || 'center').trim().split(/\s+/);
-            if (words.length === 1) {
-                if (/^(top|bottom)/.test(words[0])) words.unshift('center');
-                else words.push('center');
-            }
-            const word = words[axis];
-            const match = /^(left|right|top|bottom|center)?([+-][\d.]+%?)?$/.exec(word);
-            const offset = parseFloat(match?.[2]) || 0;
-            return {ratio: ratios[match?.[1]] ?? 0.5, offset: match?.[2]?.endsWith('%') ? offset * size / 100 : offset};
-        }
-
-        const collisions = (options.collision || 'flip').split(/\s+/);
-        const coordinates = ['left', 'top'].map((side, index) => {
-            const dimension = index === 0 ? 'width' : 'height';
-            const at = alignment(options.at, index, target[dimension]);
-            const my = alignment(options.my, index, popup[dimension]);
-            const collision = collisions[index] || collisions[0];
-            const min = bounds[side];
-            const max = min + bounds[dimension] - popup[dimension];
-            const overflow = value => Math.max(min - value, 0) + Math.max(value - max, 0);
-            let position = target[side] + at.ratio * target[dimension] - my.ratio * popup[dimension] + at.offset + my.offset;
-            if (collision.includes('flip')) {
-                const flipped = target[side] + (1 - at.ratio) * target[dimension] -
-                    (1 - my.ratio) * popup[dimension] - at.offset - my.offset;
-                if (overflow(flipped) < overflow(position)) position = flipped;
-            }
-            return collision.includes('fit') ? Math.max(min, Math.min(max, position)) : position;
-        });
-        dialog.style.left = '0px';
-        dialog.style.top = '0px';
-        const origin = dialog.getBoundingClientRect();
-        const position = {left: coordinates[0] - origin.left, top: coordinates[1] - origin.top};
-        if (options.using) options.using.call(dialog, position);
-        else {
-            dialog.style.left = position.left + 'px';
-            dialog.style.top = position.top + 'px';
-        }
-    }
-
-    /*! Picker Core | Copyright (c) Martijn van der Lee | MIT */
-    function observePopupPosition(dialog, position, signal) {
-        if (signal.aborted) return;
-        const window = dialog.ownerDocument.defaultView;
-        position();
-        if (signal.aborted) return;
-
-        if (window.ResizeObserver) {
-            const observer = new window.ResizeObserver(position);
-            observer.observe(dialog);
-            signal.addEventListener('abort', () => observer.disconnect(), {once: true});
-        }
-        window.addEventListener('resize', position, {signal});
-        window.addEventListener('scroll', position, {signal, capture: true});
-    }
-    // END GENERATED PICKER CORE
-
     function FontPicker(element, options = {}, adapter = {}) {
         if (typeof element === 'string') element = globalThis.document.querySelector(element);
         if (!element || element.nodeType !== 1) throw new TypeError('FontPicker requires an element');
@@ -550,24 +482,54 @@
         this.font = this.options.selection?.length ? this.readSelection() :
             this.parseFont(this.options.css ?? this.options.font ?? (this.input ? element.value : this.inline ? '' : element));
         this.inputValue = this.input ? element.value : null;
-        this.opened = false;
         this.recentFamilies = [];
         this.localFamilies = [];
         this.favorites = this.readFavorites();
         this.previewStyles = new Map();
         this.updateWebFont();
+        this.shell = new PickerDialog(element, this.options, {
+            prefix: 'fontpicker',
+            inline: this.inline,
+            resolve: value => value === this.document.defaultView ? value : this.elements(value)[0],
+            adapter: {
+                remove: adapter.remove,
+                position: (panel, position) => adapter.position?.(panel, this.options.position, position.of),
+                effect: (panel, show) => show && adapter.effect?.(panel, this.options)
+            },
+            popup: {
+                anchor: () => this.trigger || this.element,
+                trigger: () => this.trigger,
+                positionDefaults: {my: 'left top', at: 'left bottom', collision: 'fit flipfit'},
+                outsideEvents: ['pointerdown'],
+                keepTargets: true,
+                blurInside: false,
+                scopedEnter: true,
+                animateClose: false,
+                appendInline: true,
+                cancelOnEscape: () => this.options.revert ?? true
+            },
+            hooks: {
+                label: key => this.translate(key),
+                targets: () => this.targets(),
+                prepare: () => { if (!this.inline) this.prepareEdit(); },
+                render: panel => this.render(panel),
+                finish: (cancel, outside, event) => this.finishEdit(cancel, event),
+                emit: (name, event) => this.emit(name, event)
+            }
+        });
         adapter.attach?.(this);
-        if (this.inline) {
-            this.opened = true;
-            this.render();
-        } else {
-            this.bindTriggers();
-        }
+        if (this.inline) this.shell.open(true);
+        else this.bindTriggers();
         this.syncDisabled();
         this.updateAlt();
         this.emit('init');
         if (this.options.autoOpen) this.open();
     }
+
+    Object.defineProperties(FontPicker.prototype, {
+        dialog: {get() { return this.shell.panel; }},
+        opened: {get() { return this.shell.opened; }}
+    });
 
     Object.assign(FontPicker.prototype, {
         translate(name) {
@@ -811,7 +773,7 @@
             if (!this.inline && ['showOn', 'buttonText', 'buttonImage', 'buttonImageOnly', 'buttonClass', 'regional'].includes(name)) {
                 this.bindTriggers();
             }
-            if (this.dialog) this.render();
+            if (this.dialog) this.shell.refresh();
             if (name === 'altField' || name === 'altOnChange') this.updateAlt();
             return this;
         },
@@ -992,35 +954,27 @@
         },
 
         open(event) {
-            if (this.opened || this.options.disabled || this.restoringFocus || this.destroyed) return this;
+            this.shell.open(false, event);
+            return this;
+        },
+
+        close(cancel = false, event) {
+            if (!this.inline) this.shell.close(cancel, {event, outside: event?.type === 'pointerdown'});
+            return this;
+        },
+
+        prepareEdit() {
             if (this.input && !this.options.selection?.length && this.element.value !== this.inputValue) {
                 this.inputValue = this.element.value;
                 this.font = this.parseFont(this.inputValue);
             }
             this.updateWebFont();
-            this.previousFocus = this.document.activeElement;
             this.committed = this.font.copy();
             this.hostValue = this.input ? this.element.value : this.element.getAttribute('style');
             this.capturePreview();
-            this.opened = true;
-            this.render();
-            this.animateOpen();
-            this.trigger?.setAttribute('aria-expanded', 'true');
-            this.emit('open', event);
-            return this;
         },
 
-        close(cancel = false, event) {
-            if (!this.opened || this.inline) return this;
-            const restoreFocus = this.dialog.contains(this.document.activeElement);
-            this.opened = false;
-            this.removeDialog();
-            if (restoreFocus && event?.type !== 'pointerdown') {
-                this.restoringFocus = true;
-                this.previousFocus?.focus();
-                this.restoringFocus = false;
-            }
-            this.trigger?.setAttribute('aria-expanded', 'false');
+        finishEdit(cancel, event) {
             if (cancel) {
                 this.font = this.committed.copy();
                 this.updateWebFont();
@@ -1042,30 +996,6 @@
             }
             this.updateAlt(true);
             if (!cancel) this.commitChanges(this.committed, event);
-            this.emit(cancel ? 'cancel' : 'ok', event);
-            this.emit('close', event);
-            return this;
-        },
-
-        animateOpen() {
-            const {showAnim, duration} = this.options;
-            if (!showAnim || this.document.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            if (this.adapter.effect?.(this.dialog, this.options)) return;
-            if (showAnim === 'fadeIn' || showAnim === 'fade') {
-                this.dialog.animate?.([{opacity: 0}, {opacity: 1}],
-                    typeof duration === 'number' ? Math.max(0, duration) : duration === 'slow' ? 600 : 200);
-            }
-        },
-
-        removeDialog() {
-            this.popupEvents?.abort();
-            if (this.dialog) {
-                if (this.adapter.remove) this.adapter.remove(this.dialog);
-                else this.dialog.remove();
-                this.dialog = null;
-            }
-            this.overlay?.remove();
-            this.overlay = null;
         },
 
         destroy() {
@@ -1073,30 +1003,21 @@
             this.destroyed = true;
             this.triggers?.abort();
             this.restorePreview();
-            this.removeDialog();
+            this.shell.destroy();
             if (this.trigger) {
                 if (this.adapter.remove) this.adapter.remove(this.trigger);
                 else this.trigger.remove();
                 this.trigger = null;
             }
-            this.opened = false;
             if (this.originalDisabled === null) this.element.removeAttribute('disabled');
             else this.element.setAttribute('disabled', this.originalDisabled);
         },
 
-        render() {
-            this.removeDialog();
-            const parent = this.inline ? this.element : this.document.body;
-            const frame = !this.inline || this.options.inlineFrame;
-            this.dialog = create(parent, 'div', 'ui-fontpicker ' +
-                (this.inline ? 'ui-fontpicker-inline' : 'ui-fontpicker-popup') +
-                (frame ? ' ui-fontpicker-frame ui-widget ui-widget-content ui-corner-all' : ''));
+        render(panel) {
+            if (!this.inline) panel.classList.add('ui-fontpicker-popup');
+            if (!this.inline || this.options.inlineFrame) panel.classList.add('ui-fontpicker-frame');
             this.views = [];
             const title = this.options.title || this.translate('title');
-            if (!this.inline) {
-                this.dialog.setAttribute('role', 'dialog');
-                this.dialog.setAttribute('aria-label', title);
-            }
             const list = this.options.parts;
             const parts = Array.isArray(list) ? list : FontPicker.partslists[list] ||
                 FontPicker.partslists[this.inline ? 'inline' : 'popup'];
@@ -1119,7 +1040,6 @@
             this.adapter.decorate?.(this.dialog);
             this.repaint();
             this.syncDisabled();
-            if (!this.inline) this.bindPopup();
         },
 
         renderHeader(title) {
@@ -1170,59 +1090,6 @@
             }
         },
 
-        bindPopup() {
-            const {document, dialog} = this;
-            const window = document.defaultView;
-            this.popupEvents = new window.AbortController();
-            const {signal} = this.popupEvents;
-            if (this.options.modal) {
-                dialog.setAttribute('aria-modal', 'true');
-                this.overlay = create(document.body, 'div', 'ui-fontpicker-overlay ui-widget-overlay');
-                dialog.tabIndex = -1;
-                dialog.focus();
-            }
-            const position = () => {
-                const anchor = this.trigger || this.element;
-                if (!this.adapter.position?.(dialog, this.options.position, anchor)) {
-                    placePopup(dialog, {
-                        of: anchor,
-                        my: 'left top',
-                        at: 'left bottom',
-                        collision: 'fit flipfit'
-                    });
-                }
-            };
-            observePopupPosition(dialog, position, signal);
-            document.addEventListener('pointerdown', event => {
-                if (this.options.closeOnOutside && !this.options.modal &&
-                    ![dialog, this.element, this.trigger, ...this.targets()].some(node => node?.contains(event.target))) {
-                    this.close(this.options.revert, event);
-                }
-            }, {signal});
-            document.addEventListener('keydown', event => {
-                if (event.defaultPrevented || event.isComposing) return;
-                if (event.key === 'Escape' && this.options.closeOnEscape) {
-                    this.close(this.options.revert ?? true, event);
-                    event.preventDefault();
-                } else if (event.key === 'Enter' && this.options.okOnEnter &&
-                    (dialog.contains(event.target) || event.target === this.element) && !event.target.matches('button, textarea, summary, select, [role=combobox]')) {
-                    this.close(false, event);
-                    event.preventDefault();
-                } else if (event.key === 'Tab' && event.target === this.element && !this.options.modal) {
-                    this.close(false, event);
-                } else if (event.key === 'Tab' && this.options.modal) {
-                    const controls = [...dialog.querySelectorAll('input, select, button, textarea, summary')]
-                        .filter(control => !control.disabled && control.getClientRects().length);
-                    const first = controls[0] || dialog;
-                    const last = controls.at(-1) || dialog;
-                    if (event.shiftKey ? event.target === first || event.target === dialog :
-                        event.target === last || event.target === dialog) {
-                        (event.shiftKey ? last : first).focus();
-                        event.preventDefault();
-                    }
-                }
-            }, {signal});
-        }
     });
 
     function choice(picker, parent, name, choices, update, value) {

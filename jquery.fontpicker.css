@@ -21,7 +21,7 @@
     box-shadow: 0 0.25rem 1rem #0003;
 }
 
-.ui-fontpicker-overlay {
+.fontpicker-overlay {
     position: fixed;
     inset: 0;
     z-index: 1000;

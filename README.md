@@ -4,12 +4,13 @@ Fontpicker edits font CSS in a popup or inline, with a live preview and an optio
 
 ## Standalone
 
-Load the stylesheet and `fontpicker.js`, then pass an element or selector to the constructor. An input or textarea opens as a popup. An empty container defaults to inline.
+Load the stylesheet, Picker Core, and `fontpicker.js`, then pass an element or selector to the constructor. An input or textarea opens as a popup. An empty container defaults to inline.
 
 ```html
 <link rel="stylesheet" href="jquery.fontpicker.css">
 <input id="font" aria-label="Font CSS" value="font-size: 18px">
 <p id="sample">Sample text</p>
+<script src="https://cdn.jsdelivr.net/npm/@vanderlee/picker-core@0.1.0/index.js"></script>
 <script src="fontpicker.js"></script>
 <script>
   const picker = new FontPicker('#font', {
@@ -25,7 +26,7 @@ With a bundler use `import FontPicker from 'fontpicker'` and `import 'fontpicker
 
 ## jQuery UI
 
-For browser scripts, load jQuery and the jQuery UI Widget Factory, followed by `fontpicker.js` and `jquery.fontpicker.js`. For package imports use the installer.
+For browser scripts, load jQuery and the jQuery UI Widget Factory, followed by Picker Core, `fontpicker.js`, and `jquery.fontpicker.js`. For package imports use the installer.
 
 ```js
 import installFontPicker from 'fontpicker/jquery-ui';
@@ -147,3 +148,11 @@ Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.
 FontPicker bundles popup positioning from `vanderlee/picker-core`.
 From the Picker Core checkout, run `node scripts/sync.js fontpicker ../fontpicker`
 and commit the updated bundle.
+
+### Picker Core runtime
+
+FontPicker uses `@vanderlee/picker-core` for its dialog lifecycle and keeps
+its typography controls, editor state, and CSS preview logic in FontPicker.
+Load Picker Core’s `index.js` before `fontpicker.js` for classic scripts. For
+browser modules, map `@vanderlee/picker-core` to Picker Core’s `index.mjs`
+before importing `fontpicker.mjs`. npm resolves the dependency automatically.
