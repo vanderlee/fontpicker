@@ -15,7 +15,7 @@
     'use strict';
 
     if (!core) throw new Error('Load Picker Core before FontPicker');
-    const {PickerDialog} = core;
+    const {PickerDialog, dispatchPickerEvent} = core;
 
     FontPicker.regional = {
         '': {
@@ -815,10 +815,7 @@
             const css = this.font.set ? this.font.copy().css : {};
             const detail = {style: this.getFont(), css, fontPicker: this, ...extra};
             if (this.adapter.trigger) return this.adapter.trigger(name, event, detail);
-            const notification = new this.document.defaultView.CustomEvent('fontpicker' + name, {
-                bubbles: true, detail
-            });
-            this.element.dispatchEvent(notification);
+            const notification = dispatchPickerEvent(this.element, 'fontpicker' + name, detail);
             this.options[name]?.call(this.element, notification, detail);
         },
 
@@ -964,11 +961,12 @@
             if (!this.inline) panel.classList.add('ui-fontpicker-popup');
             if (!this.inline || this.options.inlineFrame) panel.classList.add('ui-fontpicker-frame');
             this.views = [];
-            const title = this.options.title || this.translate('title');
             const list = this.options.parts;
             const parts = Array.isArray(list) ? list : FontPicker.partslists[list] ||
                 FontPicker.partslists[this.inline ? 'inline' : 'popup'];
-            if (parts.includes('header')) this.renderHeader(title);
+            if (parts.includes('header')) this.shell.header({
+                nativeButton: true, closeLabel: this.translate('cancel'), drag: this.adapter.draggable
+            });
             const grid = create(this.dialog, 'div', 'ui-fontpicker-grid');
             for (const name of parts) {
                 const Part = FontPicker.parts[name];
@@ -989,26 +987,11 @@
             this.syncDisabled();
         },
 
-        renderHeader(title) {
-            const header = create(this.dialog, 'div', 'ui-dialog-titlebar ui-widget-header');
-            create(header, 'span', 'ui-dialog-title', title);
-            if (!this.inline && this.options.showCloseButton) {
-                button(header, 'ui-dialog-titlebar-close', this.translate('cancel'),
-                    event => this.close(this.options.revert, event));
-            }
-            if (!this.inline && this.options.draggable) this.adapter.draggable?.(this.dialog, header, this.options);
-        },
-
         renderFooter() {
-            const footer = create(this.dialog, 'div', 'ui-fontpicker-footer');
-            if (this.options.showNoneButton && this.options.nullable) {
-                button(footer, 'ui-fontpicker-special-none', this.translate('none'),
-                    event => this.change(this.parseFont(''), event));
-            }
-            if (this.options.showCancelButton) {
-                button(footer, 'ui-fontpicker-cancel', this.translate('cancel'), event => this.close(true, event));
-            }
-            button(footer, 'ui-fontpicker-ok', this.translate('ok'), event => this.close(false, event));
+            const extra = this.options.showNoneButton && this.options.nullable ?
+                button(this.document.createDocumentFragment(), 'ui-fontpicker-special-none', this.translate('none'),
+                    event => this.change(this.parseFont(''), event)) : null;
+            this.shell.footer(extra, {className: 'ui-fontpicker-footer', flat: true, text: true});
         },
 
         repaint(active) {
