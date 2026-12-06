@@ -513,6 +513,8 @@
                 }
             },
             popup: {
+                positionMode: 'fixed',
+                scrollable: true,
                 anchor: () => this.trigger || this.element,
                 buttonClass: 'ui-fontpicker-trigger',
                 labelButton: true,

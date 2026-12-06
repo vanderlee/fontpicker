@@ -14,17 +14,10 @@
 }
 
 .ui-fontpicker-popup {
-    position: fixed;
-    z-index: 1001;
-    max-height: 100vh;
-    overflow: auto;
     box-shadow: 0 0.25rem 1rem #0003;
 }
 
 .fontpicker-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
     background: #0006;
 }
 
@@ -81,17 +74,11 @@
     white-space: pre-line;
 }
 
-.ui-fontpicker-footer,
-.ui-fontpicker .ui-dialog-titlebar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    justify-content: flex-end;
+.ui-fontpicker-footer {
     margin-block: 0.625rem 0;
 }
 
 .ui-fontpicker .ui-dialog-titlebar {
-    justify-content: space-between;
     margin-block: 0 0.625rem;
 }
 

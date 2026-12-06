@@ -7,6 +7,7 @@ Fontpicker edits font CSS in a popup or inline, with a live preview and an optio
 Load the stylesheet, Picker Core, and `fontpicker.js`, then pass an element or selector to the constructor. An input or textarea opens as a popup. An empty container defaults to inline.
 
 ```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@vanderlee/picker-core@0.1.0/style.css">
 <link rel="stylesheet" href="jquery.fontpicker.css">
 <input id="font" aria-label="Font CSS" value="font-size: 18px">
 <p id="sample">Sample text</p>
@@ -22,7 +23,7 @@ Load the stylesheet, Picker Core, and `fontpicker.js`, then pass an element or s
 </script>
 ```
 
-With a bundler use `import FontPicker from 'fontpicker'` and `import 'fontpicker/style.css'`. CommonJS consumers can use `require('fontpicker')`.
+With a bundler use `import FontPicker from 'fontpicker'` and load `@vanderlee/picker-core/style.css` before `fontpicker/style.css`. CommonJS consumers can use `require('fontpicker')`.
 
 ## jQuery UI
 
