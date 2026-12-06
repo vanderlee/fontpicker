@@ -493,12 +493,17 @@
             resolve: value => value === this.document.defaultView ? value : this.elements(value)[0],
             adapter: {
                 remove: adapter.remove,
+                buttons: adapter.decorate,
                 position: (panel, position) => adapter.position?.(panel, this.options.position, position.of),
                 effect: (panel, show) => show && adapter.effect?.(panel, this.options)
             },
             popup: {
                 anchor: () => this.trigger || this.element,
-                trigger: () => this.trigger,
+                buttonClass: 'ui-fontpicker-trigger',
+                labelButton: true,
+                keepFocusWithin: true,
+                toggleOnFocus: true,
+                delegateTargets: true,
                 positionDefaults: {my: 'left top', at: 'left bottom', collision: 'fit flipfit'},
                 outsideEvents: ['pointerdown'],
                 keepTargets: true,
@@ -511,6 +516,9 @@
             hooks: {
                 label: key => this.translate(key),
                 targets: () => this.targets(),
+                keyboardTrigger: event => this.isOpenShortcut(event),
+                triggerFocus: () => this.dialog?.querySelector('[role=combobox]'),
+                hostInput: event => this.handleHostInput(event),
                 prepare: () => { if (!this.inline) this.prepareEdit(); },
                 render: panel => this.render(panel),
                 finish: (cancel, outside, event) => this.finishEdit(cancel, event),
@@ -528,7 +536,8 @@
 
     Object.defineProperties(FontPicker.prototype, {
         dialog: {get() { return this.shell.panel; }},
-        opened: {get() { return this.shell.opened; }}
+        opened: {get() { return this.shell.opened; }},
+        trigger: {get() { return this.shell.button; }}
     });
 
     Object.assign(FontPicker.prototype, {
@@ -880,77 +889,21 @@
             this.change(font, event);
         },
 
-        uses(option, name) {
-            const tokens = String(this.options[option] ?? '').split(/\s+/);
-            return tokens.includes(name) || tokens.includes('all') ||
-                (tokens.includes('both') && ['click', 'focus', 'button', 'alt'].includes(name));
+        bindTriggers() {
+            this.shell.bindTriggers();
+            this.syncDisabled();
         },
 
-        bindTriggers() {
-            this.triggers?.abort();
-            if (this.trigger) {
-                if (this.adapter.remove) this.adapter.remove(this.trigger);
-                else this.trigger.remove();
-                this.trigger = null;
+        isOpenShortcut(event) {
+            return !this.options.disabled && event.key === 'ArrowDown' && !event.ctrlKey && !event.metaKey &&
+                !event.shiftKey && (event.altKey || (this.opened && !this.element.matches('textarea')));
+        },
+
+        handleHostInput(event) {
+            if (this.input && !this.options.disabled && !this.options.selection?.length) {
+                this.inputValue = this.element.value;
+                this.change(this.parseFont(this.inputValue), event, false);
             }
-            this.triggers = new this.document.defaultView.AbortController();
-            const {signal} = this.triggers;
-            const toggle = (type, event) => {
-                if (this.opened && this.uses('hideOn', type)) this.close(false, event);
-                else this.open(event);
-            };
-            for (const type of ['focus', 'click']) {
-                if (this.uses('showOn', type)) this.element.addEventListener(type, event => toggle(type, event), {signal});
-            }
-            if (this.uses('hideOn', 'focus')) {
-                this.element.addEventListener('focusout', event => {
-                    if (!this.dialog?.contains(event.relatedTarget) &&
-                        !this.trigger?.contains(event.relatedTarget)) this.close();
-                }, {signal});
-            }
-            if (this.uses('showOn', 'button')) {
-                const label = this.options.buttonText || this.translate('button');
-                const trigger = this.document.createElement('button');
-                trigger.type = 'button';
-                trigger.className = ['ui-fontpicker-trigger', this.options.buttonClass].filter(Boolean).join(' ');
-                trigger.setAttribute('aria-label', label);
-                trigger.setAttribute('aria-expanded', String(this.opened));
-                if (this.options.buttonImage) {
-                    const image = create(trigger, 'img');
-                    image.src = this.options.buttonImage;
-                    image.alt = '';
-                }
-                if (!this.options.buttonImageOnly || !this.options.buttonImage) trigger.append(label);
-                trigger.addEventListener('click', event => {
-                    toggle('button', event);
-                    if (event.detail === 0) this.dialog?.querySelector('[role=combobox]')?.focus();
-                }, {signal});
-                this.element.after(trigger);
-                this.trigger = trigger;
-                this.adapter.decorate?.(trigger);
-            }
-            this.element.addEventListener('keydown', event => {
-                if (event.key !== 'ArrowDown' || event.isComposing || event.ctrlKey || event.metaKey ||
-                    event.shiftKey || (!event.altKey && (!this.opened || this.element.matches('textarea')))) return;
-                this.open(event);
-                const combo = this.dialog?.querySelector('[role=combobox]');
-                if (combo && !combo.disabled) {
-                    event.preventDefault();
-                    combo.focus();
-                }
-            }, {signal});
-            this.element.addEventListener('input', event => {
-                if (this.input && !this.options.disabled && !this.options.selection?.length) {
-                    this.inputValue = this.element.value;
-                    this.change(this.parseFont(this.inputValue), event, false);
-                }
-            }, {signal});
-            this.document.addEventListener('click', event => {
-                if (this.uses('showOn', 'alt') && this.targets().some(target => target.contains(event.target))) {
-                    toggle('alt', event);
-                }
-            }, {signal});
-            this.syncDisabled();
         },
 
         open(event) {
@@ -1001,14 +954,8 @@
         destroy() {
             if (this.destroyed) return;
             this.destroyed = true;
-            this.triggers?.abort();
             this.restorePreview();
             this.shell.destroy();
-            if (this.trigger) {
-                if (this.adapter.remove) this.adapter.remove(this.trigger);
-                else this.trigger.remove();
-                this.trigger = null;
-            }
             if (this.originalDisabled === null) this.element.removeAttribute('disabled');
             else this.element.setAttribute('disabled', this.originalDisabled);
         },
