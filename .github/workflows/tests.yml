@@ -23,9 +23,6 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Install dependencies
-        run: npm ci
-
       - name: Validate package contents
         run: npm pack --dry-run
 
@@ -41,7 +38,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-      - run: npm ci
+      - name: Install the public browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fontpicker-tests" --no-audit --no-package-lock @playwright/test@1.58.2
+          ln -s "$RUNNER_TEMP/fontpicker-tests/node_modules" node_modules
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:browser -- --project ${{ matrix.browser }}

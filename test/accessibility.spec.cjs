@@ -6,9 +6,7 @@ const root = path.join(__dirname, '..');
 test.beforeEach(async ({page}) => {
     await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
         '<label>Font CSS <input id="host"></label><p id="sample">A paragraph of text.</p>');
-    await page.addStyleTag({path: require.resolve('@vanderlee/picker-core/style.css')});
     await page.addStyleTag({path: path.join(root, 'jquery.fontpicker.css')});
-    await page.addScriptTag({path: require.resolve('@vanderlee/picker-core')});
     await page.addScriptTag({path: path.join(root, 'fontpicker.js')});
 });
 
