@@ -144,7 +144,7 @@ Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.
 
 ### Building from source
 
-Maintainers need GitHub read access to the private Picker Core repository.
+The build uses a Picker Core release tag from GitHub.
 Install development dependencies with `npm install`, then run:
 
 ```sh

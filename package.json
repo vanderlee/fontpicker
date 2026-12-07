@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",
-    "@vanderlee/picker-core": "git+https://github.com/vanderlee/picker-core.git#0dc70e64b806a2fc67cbdebcc9c8590c0f630fd9",
+    "@vanderlee/picker-core": "git+https://github.com/vanderlee/picker-core.git#v0.1.0",
     "esbuild": "0.27.2"
   },
   "scripts": {
