@@ -56,9 +56,21 @@
     }
   },
   "devDependencies": {
-    "@playwright/test": "1.58.2"
+    "@playwright/test": "1.58.2",
+    "@vanderlee/picker-core": "git+https://github.com/vanderlee/picker-core.git#v0.1.0",
+    "esbuild": "0.27.2"
   },
   "scripts": {
+    "build": "picker-core-build",
+    "build:check": "picker-core-build --check",
     "test:browser": "playwright test"
+  },
+  "pickerBuild": {
+    "entry": "src/fontpicker.js",
+    "script": "fontpicker.js",
+    "theme": "src/jquery.fontpicker.css",
+    "stylesheet": "jquery.fontpicker.css",
+    "global": "FontPicker",
+    "amd": true
   }
 }

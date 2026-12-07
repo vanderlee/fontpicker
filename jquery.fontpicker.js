@@ -27,31 +27,17 @@
             widgetEventPrefix: 'fontpicker',
 
             _create() {
+                const dialog = FontPicker._createJQueryPickerAdapter($, this.element[0]);
                 new FontPicker(this.element[0], this.options, {
+                    dialog,
+                    select: dialog.select,
+                    decorate: dialog.buttons,
+                    draggable: dialog.draggable,
                     attach: picker => {
                         this.picker = picker;
                         this.options = picker.options;
                     },
-                    trigger: (name, event, detail) => this._trigger(name, event, {...detail, fontPicker: this}),
-                    select: selector => $(selector).get(),
-                    decorate: element => {
-                        if ($.fn.button) $(element).find('button').addBack('button').button();
-                    },
-                    remove: element => $(element).stop(true, false).remove(),
-                    effect: (dialog, options) => {
-                        const effect = options.showAnim;
-                        if (!$.effects?.effect?.[effect]) return false;
-                        $(dialog).hide().show(effect, options.showOptions, options.duration);
-                        return true;
-                    },
-                    position: (dialog, position, anchor) => {
-                        if (!position || !$.ui?.position) return false;
-                        $(dialog).position({...position, of: position.of === 'element' ? anchor : position.of || anchor});
-                        return true;
-                    },
-                    draggable: (dialog, handle, options) => {
-                        if ($.fn.draggable) $(dialog).draggable({handle, containment: options.containment});
-                    }
+                    trigger: (name, event, detail) => this._trigger(name, event, {...detail, fontPicker: this})
                 });
             },
 

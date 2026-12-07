@@ -1,0 +1,218 @@
+.ui-fontpicker {
+    box-sizing: border-box;
+    display: inline-block;
+    max-width: 100%;
+    font: 0.9375rem / 1.4 system-ui, sans-serif;
+    color: CanvasText;
+}
+
+.ui-fontpicker-frame {
+    border: 1px solid #888;
+    border-radius: 0.375rem;
+    background: Canvas;
+    padding: 0.75rem;
+}
+
+.ui-fontpicker-popup {
+    box-shadow: 0 0.25rem 1rem #0003;
+}
+
+.fontpicker-overlay {
+    background: #0006;
+}
+
+.ui-fontpicker-grid {
+    display: grid;
+    gap: 0.625rem;
+}
+
+.ui-fontpicker-grid > div {
+    min-width: 0;
+}
+
+.ui-fontpicker-grid label {
+    display: block;
+}
+
+.ui-fontpicker-grid input:not([type="checkbox"]),
+.ui-fontpicker-grid select {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    font: inherit;
+}
+
+.ui-fontpicker-family-container { width: 12rem; max-width: 39vw; }
+.ui-fontpicker-style-container { width: 8rem; max-width: 26vw; }
+.ui-fontpicker-size-container { width: 5rem; max-width: 17vw; }
+
+.ui-fontpicker-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem 1rem;
+    margin: 0 0 0.375rem;
+    min-inline-size: 0;
+}
+
+.ui-fontpicker-settings input:not([type="checkbox"]) {
+    width: 8rem;
+}
+
+.ui-fontpicker-preview-outer {
+    display: grid;
+    place-items: center;
+    min-height: 5rem;
+    max-height: 10rem;
+    overflow: auto;
+    border: 1px inset #888;
+    padding: 0.25rem;
+    text-align: center;
+}
+
+.ui-fontpicker-preview-text {
+    white-space: pre-line;
+}
+
+.ui-fontpicker-footer {
+    margin-block: 0.625rem 0;
+}
+
+.ui-fontpicker .ui-dialog-titlebar {
+    margin-block: 0 0.625rem;
+}
+
+.ui-fontpicker-special-none {
+    margin-inline-end: auto;
+}
+
+.ui-fontpicker-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
+    margin-inline-start: 0.3em;
+}
+
+.ui-fontpicker-family-search {
+    margin-bottom: 0.375rem;
+}
+
+.ui-fontpicker-font-status:not(:empty) {
+    margin-top: 0.25rem;
+    font-size: 0.875em;
+}
+
+.ui-fontpicker-axis-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+}
+
+.ui-fontpicker-grid textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    font: inherit;
+    resize: vertical;
+}
+
+.ui-fontpicker-css summary {
+    cursor: pointer;
+}
+
+.ui-fontpicker-css textarea {
+    font-family: monospace;
+}
+
+.ui-fontpicker-css button {
+    margin: 0.375rem 0.375rem 0 0;
+}
+
+.ui-fontpicker [hidden] {
+    display: none;
+}
+
+.ui-fontpicker-family-filters {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+}
+
+.ui-fontpicker-family-list {
+    max-height: 10em;
+    overflow: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border: 1px solid GrayText;
+    background: Canvas;
+    color: CanvasText;
+}
+
+.ui-fontpicker-family-list [role="option"] {
+    padding: 0.125em 0.375em;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.ui-fontpicker-family-list [aria-selected="true"],
+.ui-fontpicker-favorite[aria-pressed="true"] {
+    font-weight: bold;
+}
+
+.ui-fontpicker-family-list .ui-fontpicker-active,
+.ui-fontpicker-family-list [role="option"]:hover {
+    color: HighlightText;
+    background: Highlight;
+}
+
+.ui-fontpicker-favorite,
+.ui-fontpicker-local-fonts {
+    margin-top: 0.375rem;
+}
+
+.ui-fontpicker-virtual-list {
+    max-height: 168px;
+    overflow-anchor: none;
+}
+
+.ui-fontpicker-virtual-list [role="option"] {
+    box-sizing: border-box;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 24px;
+    padding-block: 2px;
+}
+
+.ui-fontpicker-preview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.ui-fontpicker-preview-outer[data-layout="paragraph"],
+.ui-fontpicker-preview-outer[data-layout="heading"] {
+    place-items: start;
+    width: var(--fontpicker-preview-width, 320px);
+    max-width: 100%;
+    box-sizing: border-box;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+
+.ui-fontpicker-preview-outer[data-layout="heading"] .ui-fontpicker-preview-text {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+@media (forced-colors: active) {
+    .ui-fontpicker-family-list .ui-fontpicker-active {
+        forced-color-adjust: none;
+        color: HighlightText;
+        background: Highlight;
+        outline: 1px solid HighlightText;
+        outline-offset: -1px;
+    }
+}

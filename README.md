@@ -141,3 +141,17 @@ Run `npm ci`, `npx playwright install`, and `npm run test:browser` to run the Ch
 See [the standalone demo](standalone.html) and [the jQuery UI demo](index.html).
 
 Copyright © 2011–2016 Martijn W. van der Lee. Licensed under the MIT license.
+
+### Building from source
+
+The build uses a Picker Core release tag from GitHub.
+Install development dependencies with `npm install`, then run:
+
+```sh
+npm run build
+npm run build:check
+```
+
+Edit `src/fontpicker.js` and `src/jquery.fontpicker.css`, and commit the
+generated root script and stylesheet. The package and browser demos use those
+checked-in files and need no build step or separate Picker Core install.
